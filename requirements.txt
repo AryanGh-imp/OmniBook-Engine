@@ -1,0 +1,7 @@
+# Runtime dependencies; pyproject.toml is the package metadata source.
+SQLAlchemy>=2.0.44,<2.1
+psycopg[binary]>=3.2.12,<4
+alembic>=1.17.2,<2
+argon2-cffi>=25.1,<26
+jsonschema>=4.25.1,<5
+tzdata>=2025.2

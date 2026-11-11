@@ -1,0 +1,33 @@
+# Local credentials and machine configuration
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+.idea/
+.vscode/
+
+# Python, tooling and build outputs
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+test-results*.xml
+junit*.xml
+reports/
+dist/
+build/
+*.log
+
+# Private academic deliverables and historical execution artifacts
+/Project Reports/
+/temp docs/
+/dependency-audit.json
+/dependency-lock.json
+/schema-parity.json

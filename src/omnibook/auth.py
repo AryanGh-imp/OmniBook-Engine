@@ -1,0 +1,63 @@
+"""Password hashing and tenant-aware authentication for trusted backend callers."""
+
+import re
+import secrets
+import unicodedata
+
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+from sqlalchemy import text
+
+from .db.session import Principal
+
+_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2, hash_len=32, salt_len=16)
+_dummy_hash = _hasher.hash(secrets.token_urlsafe(32))
+
+
+def username(value: str) -> str:
+    result = unicodedata.normalize("NFKC", value).strip().casefold()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.@+\-]{2,127}", result):
+        raise ValueError("Invalid username")
+    return result
+
+
+def hash_password(password: str) -> str:
+    if not isinstance(password, str) or not 12 <= len(password) <= 256:
+        raise ValueError("Password length must be 12..256 characters")
+    return _hasher.hash(password)
+
+
+def verify_password(encoded: str, password: str) -> bool:
+    if not isinstance(password, str) or len(password) > 256:
+        return False
+    try:
+        return _hasher.verify(encoded, password)
+    except (VerificationError, InvalidHashError):
+        return False
+
+
+def authenticate(engine, tenant_id: int, login: str, password: str) -> Principal:
+    try:
+        normalized = username(login)
+    except ValueError:
+        normalized = "!invalid!"
+    with engine.connect() as connection:
+        record = (
+            connection.execute(
+                text("SELECT * FROM omnibook.lookup_login(:login)"), {"login": normalized}
+            )
+            .mappings()
+            .first()
+        )
+        valid = verify_password(record["password_hash"] if record else _dummy_hash, password)
+        if not record or not valid or record["status"] != "ACTIVE":
+            raise PermissionError("Invalid credentials or membership")
+        allowed = connection.execute(
+            text(
+                "SELECT omnibook.has_role(:t,:u,ARRAY['ADMIN','RECEPTIONIST','PROVIDER','CUSTOMER'])"
+            ),
+            {"t": tenant_id, "u": record["id"]},
+        ).scalar_one()
+        if not allowed:
+            raise PermissionError("Invalid credentials or membership")
+        return Principal(tenant_id, record["id"])

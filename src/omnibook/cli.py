@@ -1,0 +1,76 @@
+"""Operational commands; database URLs are supplied only through the environment."""
+
+import argparse
+import getpass
+import os
+
+from sqlalchemy.exc import SQLAlchemyError
+
+from .db.session import make_engine
+from .domain import DomainError
+from .migration import upgrade
+from .provisioning import provision_admin, provision_tenant
+
+
+def _password() -> str:
+    first = getpass.getpass("Application password: ")
+    if first != getpass.getpass("Repeat application password: "):
+        raise SystemExit("Passwords do not match")
+    return first
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="omnibook")
+    subcommands = parser.add_subparsers(dest="command", required=True)
+    subcommands.add_parser("migrate", help="Apply versioned database migrations")
+    tenant = subcommands.add_parser("create-tenant", help="Create a tenant and administrator")
+    tenant.add_argument("--name", required=True)
+    tenant.add_argument("--timezone", default="UTC")
+    tenant.add_argument("--industry", required=True)
+    tenant.add_argument("--admin", required=True)
+    admin = subcommands.add_parser("create-admin", help="Create an additional administrator")
+    admin.add_argument("--tenant-id", type=int, required=True)
+    admin.add_argument("--username", required=True)
+    args = parser.parse_args()
+    url = os.environ.get("OMNIBOOK_MIGRATION_URL")
+    if not url:
+        parser.error("OMNIBOOK_MIGRATION_URL must reference the dedicated migration login")
+    try:
+        engine = make_engine(
+            url,
+            allow_local_insecure=os.environ.get("OMNIBOOK_ALLOW_LOCAL_INSECURE") == "1",
+        )
+    except ValueError as error:
+        parser.error(str(error))
+    try:
+        if args.command == "migrate":
+            upgrade(engine)
+            print("Database migrations applied.")
+        elif args.command == "create-tenant":
+            identifier = provision_tenant(
+                engine,
+                name=args.name,
+                timezone=args.timezone,
+                industry_key=args.industry,
+                admin_username=args.admin,
+                admin_password=_password(),
+            )
+            print(f"Tenant created: {identifier}")
+        else:
+            identifier = provision_admin(
+                engine, tenant_id=args.tenant_id, login=args.username, password=_password()
+            )
+            print(f"Administrator created: {identifier}")
+    except (DomainError, ValueError) as error:
+        parser.exit(1, f"Error: {error}\n")
+    except SQLAlchemyError:
+        parser.exit(
+            1,
+            "Database operation failed. Check connection configuration and database permissions.\n",
+        )
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    main()
