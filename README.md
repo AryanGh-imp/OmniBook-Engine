@@ -2,7 +2,9 @@
 
 A configurable booking engine for PostgreSQL, implemented with SQLAlchemy 2.0. It supports isolated business tenants, staff or shared calendars, optional customer fields, versioned forms, and atomic booking history.
 
-This package currently provides the persistence and domain layer. The backend will use FastAPI and Pydantic, with JWT authentication and RBAC. Docker, Docker Compose, GitHub Actions and Nginx are selected for deployment. See the authoritative [technology stack](docs/technology-stack.md) for responsibilities and implementation status.
+This repository develops **OmniBook Engine**, the backend. **OmniBook** is the separate UI project and communicates with Engine through its HTTP API. See [project boundaries](docs/architecture.md#project-boundaries) for ownership and API compatibility.
+
+The current package provides the persistence and domain layer. The backend will use FastAPI and Pydantic, with JWT authentication and RBAC. Docker, Docker Compose, GitHub Actions and Nginx are selected for deployment. See the authoritative [technology stack](docs/technology-stack.md) for responsibilities and implementation status.
 
 ## Requirements and installation
 

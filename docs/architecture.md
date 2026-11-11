@@ -1,5 +1,20 @@
 # Architecture
 
+## Project boundaries
+
+OmniBook is developed as two separate projects and repositories:
+
+| Project | Scope | Ownership |
+| --- | --- | --- |
+| OmniBook Engine | Backend, developed in this repository | Booking rules, PostgreSQL data, SQLAlchemy models, Alembic migrations, FastAPI endpoints, Pydantic contracts, authentication and RBAC |
+| OmniBook | User interface, developed in a separate repository | Screens, navigation, forms, presentation, localization and HTTP communication with Engine |
+
+OmniBook communicates with Engine through its HTTP API. Engine owns the OpenAPI contract and performs authoritative validation and authorization. UI validation improves the user experience; backend rules remain enforced for every request. Database credentials and database access belong to Engine.
+
+The projects can release independently. Breaking HTTP contract changes require a new API version and a coordinated compatibility window. Engine maintains API integration tests with HTTPX; the UI validates its use of the published contract. Frontend framework and repository setup are decided in the OmniBook project.
+
+This boundary defines ownership. FastAPI endpoints and the UI are still implementation milestones; the current Engine package contains persistence and domain services.
+
 ## Persistence
 
 SQLAlchemy models map the business entities. Alembic owns schema evolution, including PostgreSQL constraints, policies, triggers and functions. The initial revision packages frozen SQL assets because these features are not fully represented by ORM metadata. Python callers use SQLAlchemy engines, sessions and statements.

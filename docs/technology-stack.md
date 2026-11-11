@@ -2,6 +2,10 @@
 
 This document is the authoritative technology decision for OmniBook Engine. It supersedes conflicting technology recommendations in earlier planning material.
 
+## Repository scope
+
+These selections apply to **OmniBook Engine**, the backend repository. The user interface is developed separately as **OmniBook** and integrates through the Engine HTTP API. The UI framework is selected in that project. Backend domain rules, data access, migrations, authentication and RBAC stay in Engine; the OpenAPI contract defines the integration boundary. See [architecture](architecture.md#project-boundaries).
+
 | Area | Selected technologies | Responsibilities |
 | --- | --- | --- |
 | Backend | Python, FastAPI, Pydantic | Application services, HTTP endpoints, request and response validation |
