@@ -11,7 +11,7 @@ OmniBook is developed as two separate projects and repositories:
 
 OmniBook communicates with Engine through its HTTP API. Engine owns the OpenAPI contract and performs authoritative validation and authorization. UI validation improves the user experience; backend rules remain enforced for every request. Database credentials and database access belong to Engine.
 
-The projects can release independently. Breaking HTTP contract changes require a new API version and a coordinated compatibility window. Engine maintains API integration tests with HTTPX; the UI validates its use of the published contract. Frontend framework and repository setup are decided in the OmniBook project.
+The projects can release independently. Breaking HTTP contract changes require a new API version and a coordinated compatibility window. The API milestone includes HTTPX integration tests in Engine and contract checks in the UI. Frontend framework and repository setup are decided in the OmniBook project.
 
 This boundary defines ownership. FastAPI endpoints and the UI are still implementation milestones; the current Engine package contains persistence and domain services.
 
@@ -33,7 +33,11 @@ The services layer validates permissions, configuration, field rules, forms and 
 
 Tenant coordination precedes resource and booking locks. Database checks enforce overlap and calendar rules against relevant rows, including rows hidden from the caller. A booking and its initial log commit atomically. Status changes append the next log; rescheduling links a replacement booking and preserves the original history.
 
+Services refresh mapped state after obtaining the tenant write lock so earlier reads cannot supply stale booking prices or configuration. Reschedule authorization uses ownership of the original resource; holding a provider role elsewhere does not change a customer's cancellation authority.
+
 Weekly schedules, breaks and dated exceptions combine into availability. Schedules may span midnight, and adjacent intervals may provide continuous coverage. Local rules use the tenant's IANA time zone; instants use time-zone-aware PostgreSQL types. Calendar edits cannot invalidate protected future bookings.
+
+`WeeklySchedules.weekday` uses Saturday = 0, Sunday = 1, Monday = 2, Tuesday = 3, Wednesday = 4, Thursday = 5, Friday = 6. Convert a Python date with `(day.weekday() + 2) % 7`.
 
 ## Modules
 

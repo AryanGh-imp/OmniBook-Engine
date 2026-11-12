@@ -1,9 +1,13 @@
 """Verify the deployed schema and administrative transaction boundaries."""
 
 import secrets
+import shutil
 from pathlib import Path
 
 import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, select, text
 
 from omnibook.auth import authenticate
@@ -52,6 +56,48 @@ def test_migration_idempotence_and_mapped_schema(engines):
                 assert columns[column.name]["type"].compile(
                     dialect=connection.dialect
                 ) == column.type.compile(dialect=connection.dialect)
+        context = MigrationContext.configure(
+            connection,
+            opts={
+                "include_schemas": True,
+                "include_name": lambda name, type_, parent: name == "omnibook"
+                if type_ == "schema"
+                else True,
+                "compare_type": True,
+                "compare_server_default": True,
+                "version_table_schema": "omnibook_migrations",
+            },
+        )
+        assert compare_metadata(context, m.Base.metadata) == []
+
+
+def test_failed_revision_rolls_back_ddl_and_version_state(engines, tmp_path, monkeypatch):
+    owner, _, _ = engines
+    config = migration_config()
+    current = ScriptDirectory.from_config(config).get_current_head()
+    folder = tmp_path / "migrations"
+    shutil.copytree(config.get_main_option("script_location"), folder)
+    (folder / "versions" / "transaction_probe.py").write_text(
+        "from alembic import op\n"
+        "revision = 'transaction_probe'\n"
+        f"down_revision = {current!r}\n"
+        "def upgrade():\n"
+        "    op.execute('CREATE TABLE omnibook.rollback_probe (id bigint)')\n"
+        "    raise RuntimeError('Deliberate migration failure')\n"
+        "def downgrade():\n"
+        "    pass\n",
+        encoding="utf8",
+    )
+    config.set_main_option("script_location", str(folder))
+    monkeypatch.setattr("omnibook.migration.migration_config", lambda: config)
+    with pytest.raises(RuntimeError, match="Deliberate"):
+        upgrade(owner)
+    with owner.connect() as connection:
+        assert connection.scalar(text("SELECT to_regclass('omnibook.rollback_probe')")) is None
+        assert (
+            connection.scalar(text("SELECT version_num FROM omnibook_migrations.alembic_version"))
+            == current
+        )
 
 
 def test_runtime_refuses_owner_connection(db, admin):

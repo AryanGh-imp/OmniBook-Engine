@@ -21,7 +21,9 @@ def make_engine(url: str, *, allow_local_insecure: bool = False):
     parsed = make_url(url)
     if parsed.drivername != "postgresql+psycopg":
         raise ValueError("PostgreSQL with psycopg 3 is required")
-    local = parsed.host in ("localhost", "127.0.0.1", "::1")
+    local = parsed.host in ("localhost", "127.0.0.1", "::1") and not any(
+        key in parsed.query for key in ("host", "hostaddr", "service")
+    )
     if not (allow_local_insecure and local) and parsed.query.get("sslmode") != "verify-full":
         raise ValueError("Remote connections require sslmode=verify-full and a trusted CA")
     return create_engine(
@@ -50,7 +52,7 @@ def transaction(engine, principal: Principal):
             )
             unsafe = session.execute(
                 text(
-                    "SELECT r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR n.nspowner=r.oid OR pg_has_role(current_user,'omnibook_owner','MEMBER') FROM pg_roles r CROSS JOIN pg_namespace n WHERE r.rolname=current_user AND n.nspname='omnibook'"
+                    "SELECT r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR n.nspowner=r.oid OR pg_has_role(current_user,'omnibook_owner','MEMBER') FROM pg_roles r CROSS JOIN pg_namespace n WHERE r.rolname=current_user AND n.nspname='omnibook'"
                 )
             ).scalar_one()
             if unsafe:

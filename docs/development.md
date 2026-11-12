@@ -2,7 +2,7 @@
 
 ## Environment
 
-Use Python 3.12 or later and install the environment with `uv sync --extra dev`. uv manages dependencies and the project environment; Hatchling builds the package. PostgreSQL tests use an isolated database with restricted runtime credentials and an owner-capable migration login. Run `scripts/bootstrap_roles.sql` as an administrator and configure those logins as described in the README.
+Use Python 3.12 or later and uv 0.13.4 or later, then install the environment with `uv sync --extra dev`. uv manages dependencies and the project environment; Hatchling builds the package. PostgreSQL tests use an isolated database with restricted runtime credentials and an owner-capable migration login. Run `scripts/bootstrap_roles.sql` as an administrator and configure those logins as described in the README.
 
 Set these environment variables before running tests:
 
@@ -35,3 +35,5 @@ uv build
 Hatchling writes a wheel and source distribution to `dist/`. The wheel contains the runtime package, domain contract and migration resources. The source distribution also includes tests, development documentation and the role bootstrap script. Install the wheel into a clean environment and verify its CLI and packaged migrations before release.
 
 HTTPX is the selected client for API integration tests when FastAPI endpoints are implemented. It is available in the development extra. Follow [the technology stack](technology-stack.md) for API, authentication and deployment decisions.
+
+Security-related dependency minimums apply to the test runner, HTTP client dependencies and migration templating. Mako is used by Alembic to generate revisions; it does not provide a UI for Engine. Keep these constraints when updating dependencies.

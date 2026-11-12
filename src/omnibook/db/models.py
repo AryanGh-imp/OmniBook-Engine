@@ -51,7 +51,7 @@ class Tenants(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("tenants_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.tenants_id_seq')"),
+        server_default=text("nextval('omnibook.tenants_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -88,7 +88,7 @@ class Users(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("users_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.users_id_seq')"),
+        server_default=text("nextval('omnibook.users_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -114,7 +114,7 @@ class Roles(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("roles_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.roles_id_seq')"),
+        server_default=text("nextval('omnibook.roles_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -178,7 +178,7 @@ class TenantMemberships(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("tenantmemberships_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.tenantmemberships_id_seq')"),
+        server_default=text("nextval('omnibook.tenantmemberships_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -285,7 +285,7 @@ class ServiceCategories(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("servicecategories_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.servicecategories_id_seq')"),
+        server_default=text("nextval('omnibook.servicecategories_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -354,7 +354,7 @@ class Services(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("services_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.services_id_seq')"),
+        server_default=text("nextval('omnibook.services_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -414,7 +414,7 @@ class BookingResources(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("bookingresources_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.bookingresources_id_seq')"),
+        server_default=text("nextval('omnibook.bookingresources_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -475,7 +475,7 @@ class ResourceServices(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("resourceservices_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.resourceservices_id_seq')"),
+        server_default=text("nextval('omnibook.resourceservices_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -604,7 +604,7 @@ class FormSchemas(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("formschemas_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.formschemas_id_seq')"),
+        server_default=text("nextval('omnibook.formschemas_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -693,7 +693,7 @@ class Customers(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("customers_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.customers_id_seq')"),
+        server_default=text("nextval('omnibook.customers_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -887,7 +887,7 @@ class CustomerPhones(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("customerphones_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.customerphones_id_seq')"),
+        server_default=text("nextval('omnibook.customerphones_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -958,7 +958,7 @@ class CustomerAddresses(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("customeraddresses_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.customeraddresses_id_seq')"),
+        server_default=text("nextval('omnibook.customeraddresses_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -1021,7 +1021,7 @@ class ProviderPhones(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("providerphones_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.providerphones_id_seq')"),
+        server_default=text("nextval('omnibook.providerphones_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -1081,7 +1081,7 @@ class WeeklySchedules(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("weeklyschedules_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.weeklyschedules_id_seq')"),
+        server_default=text("nextval('omnibook.weeklyschedules_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -1140,7 +1140,7 @@ class ScheduleBreaks(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("schedulebreaks_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.schedulebreaks_id_seq')"),
+        server_default=text("nextval('omnibook.schedulebreaks_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -1198,7 +1198,7 @@ class ScheduleExceptions(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("scheduleexceptions_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.scheduleexceptions_id_seq')"),
+        server_default=text("nextval('omnibook.scheduleexceptions_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -1319,7 +1319,7 @@ class Appointments(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("appointments_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.appointments_id_seq')"),
+        server_default=text("nextval('omnibook.appointments_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -1464,7 +1464,7 @@ class AppointmentLogs(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("appointmentlogs_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.appointmentlogs_id_seq')"),
+        server_default=text("nextval('omnibook.appointmentlogs_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,
@@ -1603,7 +1603,7 @@ class FieldPolicies(Base):
     id: Mapped[int] = mapped_column(
         BigInteger,
         Sequence("fieldpolicies_id_seq", schema="omnibook"),
-        server_default=text("nextval('omnibook.fieldpolicies_id_seq')"),
+        server_default=text("nextval('omnibook.fieldpolicies_id_seq'::regclass)"),
         primary_key=True,
         autoincrement=False,
         nullable=False,

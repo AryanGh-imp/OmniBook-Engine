@@ -13,7 +13,7 @@ Runtime transactions reject privileged or schema-owner connections and verify ac
 - Booking facts are immutable. Status changes, log entries and replacement bookings commit together. Logs are append-only with contiguous sequence numbers and nondecreasing event times.
 - Published and retired form versions are immutable. Supported fields use per-tenant `REQUIRED`, `OPTIONAL` or `DISABLED` policies; optional modules are configurable.
 - Passwords use Argon2id. SQLAlchemy binds query values; the domain transaction wrapper sanitizes database failures and engine parameter logging is disabled.
-- Remote connections require certificate and hostname verification. Loopback encryption may be disabled explicitly for development.
+- Remote connections require certificate and hostname verification. Loopback encryption may be disabled explicitly for development only when the URL has an explicit loopback host and no host, host-address or service overrides.
 
 ## Integration responsibilities
 
@@ -23,9 +23,9 @@ Protect secrets with a secret manager or restricted environment configuration. A
 
 ## Validation limits
 
-The application validates supported JSON Schema forms. Native database checks enforce a subset of form and field rules; direct SQL callers must not assume they perform every application-level JSON Schema check. Use the domain API for writes.
+The application validates supported JSON Schema Draft 2020-12 forms before profile and booking writes. References must resolve to nonrecursive local JSON Pointers; remote retrieval, percent-encoded fragments, nested schema identifiers and nested dialect declarations are unsupported. Native database checks enforce a subset of form and field rules; direct SQL callers must not assume they perform every application-level JSON Schema check. Use the domain API for writes.
 
-JSON payloads are limited to 256 KiB. General text fields are limited to 2,048 characters and descriptions to 8,192. Monetary amounts use `NUMERIC(18,2)`. A service duration plus buffer may not exceed 10,080 minutes. Calendar calculations use UTC instants and IANA time zones; ambiguous or nonexistent local schedule boundaries are rejected.
+JSON payloads must be objects with string keys, finite numbers and JSON-compatible values. Payloads are limited to 256 KiB and 32 nesting levels. Expanded schema traversal is limited to 4,096 steps; response validation is limited to 10,000 keyword evaluations and a 250 ms cooperative time budget. Patterns are limited to 2,048 characters and use a 50 ms match timeout. These bounds may reject complex forms even when their serialized size fits the storage limit. Use patterns compatible with both application and PostgreSQL validation. General text fields are limited to 2,048 characters and descriptions to 8,192. Monetary amounts use `NUMERIC(18,2)`. A service duration plus buffer may not exceed 10,080 minutes. Calendar calculations use UTC instants and IANA time zones; ambiguous or nonexistent local schedule boundaries are rejected.
 
 ## Reporting a vulnerability
 

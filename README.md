@@ -8,7 +8,7 @@ The current package provides the persistence and domain layer. The backend will 
 
 ## Requirements and installation
 
-Use Python 3.12 or later and PostgreSQL 17 with the `btree_gist` extension available.
+Use Python 3.12 or later, PostgreSQL 17, and uv 0.13.4 or later.
 
 ```sh
 uv sync --extra dev
@@ -23,7 +23,7 @@ Create a database, then have a database administrator run `scripts/bootstrap_rol
 - `omnibook_owner`: owns the schema and is granted only to a dedicated migration login.
 - `omnibook_app`: receives runtime permissions and is granted only to a dedicated runtime login.
 
-Create separate login roles with SCRAM passwords through your database administration tooling. Do not grant the runtime login ownership, superuser privileges, `BYPASSRLS`, or membership in `omnibook_owner`. The migration login must be able to `SET ROLE omnibook_owner`. Install `btree_gist` as an administrator if the migration login cannot create it.
+Create separate login roles with SCRAM passwords through your database administration tooling. Do not grant the runtime login ownership, superuser privileges, database or role creation, replication, `BYPASSRLS`, or membership in `omnibook_owner`. The migration login must be able to `SET ROLE omnibook_owner`.
 
 Set `OMNIBOOK_MIGRATION_URL` and `OMNIBOOK_DATABASE_URL` in the process environment. `.env.example` illustrates the URL format; the package does not automatically load `.env` files. Remote connections require `sslmode=verify-full` and a trusted certificate authority. `OMNIBOOK_ALLOW_LOCAL_INSECURE=1` permits unencrypted loopback connections for development only.
 

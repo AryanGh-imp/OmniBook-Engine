@@ -6,14 +6,25 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import inspect, select, text
+from sqlalchemy.dialects.postgresql import JSONB
 
 from .db import models as m
 from .db.session import lock_write
-from .domain import DomainError, amount, custom_input, fields, validate_schema
+from .domain import (
+    DomainError,
+    amount,
+    custom_input,
+    fields,
+    json_object,
+    validate_pattern,
+    validate_schema,
+)
 
 
 def _get(session, cls, identifier):
-    row = session.get(cls, (session.info["principal"].tenant_id, identifier))
+    row = session.get(
+        cls, (session.info["principal"].tenant_id, identifier), populate_existing=True
+    )
     if row is None:
         raise DomainError("Record missing or access denied")
     return row
@@ -58,8 +69,8 @@ def book(
     customer = _get(session, m.Customers, customer_id)
     resource = _get(session, m.BookingResources, pair.resource_id)
     service = _get(session, m.Services, pair.service_id)
-    business = session.get(m.Tenants, principal.tenant_id)
-    cfg = session.get(m.TenantConfig, principal.tenant_id)
+    business = session.get(m.Tenants, principal.tenant_id, populate_existing=True)
+    cfg = session.get(m.TenantConfig, principal.tenant_id, populate_existing=True)
     if (
         any(x.status != "ACTIVE" for x in [pair, resource, service, business])
         or resource.kind == "STAFF"
@@ -115,7 +126,7 @@ def book(
         currency=service.currency,
         status="PENDING",
         form_schema_id=form_schema_id,
-        custom_intake_data=copy.deepcopy(custom_data or {}),
+        custom_intake_data=copy.deepcopy(json_object(custom_data, allow_none=True)),
         replaces_appointment_id=replaces_appointment_id,
     )
     custom_input(session, record, "APPOINTMENT", service_id=pair.service_id)
@@ -184,8 +195,10 @@ def reschedule(
     ):
         raise DomainError("Booking already has a replacement")
     manager = session.execute(
-        text("SELECT omnibook.has_role(:t,:u,ARRAY['ADMIN','RECEPTIONIST','PROVIDER'])"),
-        {"t": principal.tenant_id, "u": principal.user_id},
+        text(
+            "SELECT omnibook.has_role(:t,:u,ARRAY['ADMIN','RECEPTIONIST']) OR (omnibook.has_role(:t,:u,ARRAY['PROVIDER']) AND omnibook.own_provider(:t,:r))"
+        ),
+        {"t": principal.tenant_id, "u": principal.user_id, "r": old_pair.resource_id},
     ).scalar_one()
     change_status(
         session,
@@ -205,6 +218,19 @@ def reschedule(
     )
 
 
+def _prepare_values(cls, values):
+    for column in inspect(cls).columns:
+        if isinstance(column.type, JSONB) and column.name in values:
+            values[column.name] = json_object(values[column.name])
+    if cls is m.FormSchemas and "definition" in values:
+        validate_schema(values["definition"])
+    if cls is m.FieldPolicies and "schema" in values.get("validation_rules", {}):
+        validate_schema(values["validation_rules"]["schema"])
+    if cls is m.FieldPolicies and "pattern" in values.get("validation_rules", {}):
+        validate_pattern(values["validation_rules"]["pattern"])
+    return values
+
+
 def create_record(session, cls, **values):
     """Trusted server selects cls. Business callers never submit table identifiers."""
     principal = lock_write(session)
@@ -215,12 +241,17 @@ def create_record(session, cls, **values):
         raise DomainError("Unknown/protected field")
     if "id" in values and cls is not m.Providers:
         raise DomainError("IDs are allocated by PostgreSQL")
-    if cls is m.FormSchemas:
-        validate_schema(values["definition"])
+    if cls is m.FormSchemas and "definition" not in values:
+        raise DomainError("Form definition is required")
+    if cls in (m.Customers, m.Providers):
+        values.setdefault("custom_data", {})
+    values = _prepare_values(cls, values)
     for k in ("base_price", "amount_at_booking"):
         if k in values:
             values[k] = amount(values[k])
     record = cls(tenant_id=principal.tenant_id, **copy.deepcopy(values))
+    if cls in (m.Customers, m.Providers):
+        custom_input(session, record, "CUSTOMER" if cls is m.Customers else "PROVIDER")
     session.add(record)
     session.flush()
     return record
@@ -230,19 +261,24 @@ def update_record(session, cls, identifier, **changes):
     principal = lock_write(session)
     if cls in (m.Appointments, m.AppointmentLogs, m.Users, m.Roles):
         raise DomainError("Use a dedicated command")
-    protected = set(inspect(cls).primary_key) | set()  # column objects are converted below
-    protected = {c.name for c in protected} | {"tenant_id"}
+    protected = {c.name for c in inspect(cls).primary_key} | {"tenant_id"}
     if set(changes) - {c.name for c in inspect(cls).columns} or set(changes) & protected:
         raise DomainError("Unknown/protected field")
     record = (
-        session.get(cls, principal.tenant_id)
+        session.get(cls, principal.tenant_id, populate_existing=True)
         if cls in (m.Tenants, m.TenantConfig)
         else _get(session, cls, identifier)
     )
     if record is None:
         raise DomainError("Record missing or access denied")
-    if cls is m.FormSchemas and "definition" in changes:
-        validate_schema(changes["definition"])
+    changes = _prepare_values(cls, changes)
+    if cls in (m.Customers, m.Providers) and {"form_schema_id", "custom_data"} & changes.keys():
+        candidate = cls(
+            tenant_id=record.tenant_id,
+            form_schema_id=changes.get("form_schema_id", record.form_schema_id),
+            custom_data=changes.get("custom_data", record.custom_data),
+        )
+        custom_input(session, candidate, "CUSTOMER" if cls is m.Customers else "PROVIDER")
     if cls is m.Services and "base_price" in changes:
         changes["base_price"] = amount(changes["base_price"])
     for key, value in changes.items():
@@ -253,11 +289,15 @@ def update_record(session, cls, identifier, **changes):
 
 def create_resource(session, *, name: str, kind: str, provider_data=None):
     principal = lock_write(session)
+    if provider_data is not None and not isinstance(provider_data, dict):
+        raise DomainError("Provider profile must be an object")
+    if provider_data is not None and {"id", "tenant_id"} & provider_data.keys():
+        raise DomainError("Provider identity is allocated with its resource")
     if kind not in ("STAFF", "BUSINESS_CALENDAR"):
         raise DomainError("Invalid resource kind")
-    if kind == "STAFF" and not session.get(m.TenantConfig, principal.tenant_id).enabled_modules.get(
-        "providers", False
-    ):
+    if kind == "STAFF" and not session.get(
+        m.TenantConfig, principal.tenant_id, populate_existing=True
+    ).enabled_modules.get("providers", False):
         raise DomainError("Providers are disabled")
     if kind == "BUSINESS_CALENDAR" and provider_data:
         raise DomainError("Business calendar has no provider profile")
@@ -279,7 +319,7 @@ def available_slots(session, resource_service_id: int, day: date, step_minutes: 
     resource = _get(session, m.BookingResources, pair.resource_id)
     if any(x.status != "ACTIVE" for x in [pair, service, resource]):
         return []
-    zone = ZoneInfo(session.get(m.Tenants, p.tenant_id).timezone)
+    zone = ZoneInfo(session.get(m.Tenants, p.tenant_id, populate_existing=True).timezone)
     local_start = datetime.combine(day, time.min)
     result = []
     for minute in range(0, 1440, step_minutes):
