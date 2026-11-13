@@ -63,6 +63,7 @@ jobs:
             ${{ runner.temp }}/omnibook-deployment/results.json
             ${{ runner.temp }}/omnibook-deployment/build.log
             ${{ runner.temp }}/omnibook-deployment/https.log
+            ${{ runner.temp }}/omnibook-deployment/upgraded_runtime.log
             ${{ runner.temp }}/omnibook-deployment/runtime.log
             ${{ runner.temp }}/omnibook-deployment/nginx.log
             ${{ runner.temp }}/omnibook-deployment/restored_runtime.log

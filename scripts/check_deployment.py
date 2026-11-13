@@ -14,16 +14,55 @@ from create_development_secrets import generate
 
 PROVISION = """
 import json, sys
+from decimal import Decimal
 from pathlib import Path
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from omnibook.db import models as m
 from omnibook.db.session import make_engine
+from omnibook.migration import upgrade
 from omnibook.provisioning import provision_tenant
 engine = make_engine(Path('/run/secrets/migration_url').read_text().strip())
 try:
+    upgrade(engine, '0001')
     identifier = provision_tenant(engine, **json.load(sys.stdin))
-    print(json.dumps({'tenant_id': identifier}))
+    with engine.begin() as connection:
+        connection.execute(text('SET LOCAL ROLE omnibook_owner'))
+        with Session(bind=connection) as session:
+            service = m.Services(tenant_id=identifier, title='Legacy service',
+                duration_minutes=30, buffer_time_minutes=0,
+                base_price=Decimal('15.00'), currency='USD')
+            session.add(service)
+            session.flush()
+            service_id = service.id
+    print(json.dumps({'tenant_id': identifier, 'legacy_service_id': service_id}))
 except Exception as error:
     print(type(error).__name__, file=sys.stderr)
     raise SystemExit(1) from None
+finally:
+    engine.dispose()
+"""
+
+UPGRADE_CHECK = """
+import json, sys
+from decimal import Decimal
+from pathlib import Path
+from sqlalchemy import select
+from omnibook.auth import authenticate
+from omnibook.db import models as m
+from omnibook.db.session import make_engine, transaction
+data = json.load(sys.stdin)
+engine = make_engine(Path('/run/secrets/omnibook_database_url').read_text().strip())
+try:
+    identity = authenticate(engine, data['tenant_id'], data['username'], data['password'])
+    with transaction(engine, identity) as session:
+        service = session.get(m.Services, (data['tenant_id'], data['legacy_service_id']))
+        assert service.title == 'Legacy service' and service.base_price == Decimal('15.00')
+        assert session.get(m.TenantConfig, data['tenant_id']).industry_key == 'general'
+        assert list(session.scalars(select(m.AuthSessions))) == []
+        assert list(session.scalars(select(m.Invitations))) == []
+    print(json.dumps({'legacy_credentials_valid': True, 'legacy_catalog_preserved': True,
+                      'legacy_configuration_preserved': True, 'session_tables_ready': True}))
 finally:
     engine.dispose()
 """
@@ -83,15 +122,26 @@ def snapshot(database):
                 m.AppointmentLogs.from_status, m.AppointmentLogs.to_status,
                 m.AppointmentLogs.changed_at
             ).order_by(m.AppointmentLogs.appointment_id, m.AppointmentLogs.sequence_no)))
-            return bookings, events
+            sessions = list(session.execute(select(
+                m.AuthSessions.id, m.AuthSessions.access_jti, m.AuthSessions.refresh_hash,
+                m.AuthSessions.expires_at, m.AuthSessions.revoked_at
+            ).order_by(m.AuthSessions.id)))
+            invitations = list(session.execute(select(
+                m.Invitations.id, m.Invitations.username, m.Invitations.roles,
+                m.Invitations.token_hash, m.Invitations.expires_at, m.Invitations.used_at,
+                m.Invitations.revoked_at
+            ).order_by(m.Invitations.id)))
+            return bookings, events, sessions, invitations
     finally:
         engine.dispose()
 original = snapshot('omnibook')
 restored = snapshot('omnibook_restore_check')
 assert original == restored and len(restored[0]) == 1 and len(restored[1]) == 3
 assert restored[0][0].status == 'CANCELLED_BY_PROVIDER'
+assert len(restored[2]) == 3 and len(restored[3]) == 1 and restored[3][0].used_at is not None
 print(json.dumps({'authenticated_restore': True, 'appointments': len(restored[0]),
-                  'audit_events': len(restored[1]), 'snapshots_equal': True}))
+                  'audit_events': len(restored[1]), 'sessions': len(restored[2]),
+                  'invitations': len(restored[3]), 'snapshots_equal': True}))
 """
 
 
@@ -193,11 +243,7 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
             docker + ["build", "--progress", "plain", "--tag", image, str(root)],
             timeout=1800,
         )
-        run(
-            "start",
-            compose + ["up", "--no-build", "-d", "--wait", "--wait-timeout", "180"],
-            timeout=240,
-        )
+        run("start_database", compose + ["up", "-d", "--wait", "db"], timeout=180)
         password = secrets.token_urlsafe(36)
         run(
             "provision",
@@ -213,12 +259,28 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
             ),
         )
         tenant = json.loads((directory / "provision.log").read_text(encoding="utf8"))
+        run(
+            "start",
+            compose + ["up", "--no-build", "-d", "--wait", "--wait-timeout", "180"],
+            timeout=240,
+        )
+        run(
+            "upgraded_runtime",
+            compose + ["exec", "-T", "api", "python", "-c", UPGRADE_CHECK],
+            input_data=json.dumps(
+                {**tenant, "username": "verification_admin", "password": password}
+            ),
+        )
         probe = (root / "scripts/deployment_probe.py").read_text(encoding="utf8")
         run(
             "https",
             compose + ["run", "--rm", "--no-deps", "-T", "probe", "python", "-c", probe],
             input_data=json.dumps(
-                {**tenant, "username": "verification_admin", "password": password}
+                {
+                    "tenant_id": tenant["tenant_id"],
+                    "username": "verification_admin",
+                    "password": password,
+                }
             ),
         )
         run("runtime", compose + ["exec", "-T", "api", "python", "-c", RUNTIME_CHECK])
@@ -245,7 +307,7 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
                 {
                     "tenant_id": tenant["tenant_id"],
                     "login": "verification_admin",
-                    "password": password,
+                    "password": password + "-Rotated",
                 }
             ),
         )

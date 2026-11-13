@@ -130,6 +130,86 @@ def verify(credentials: dict) -> dict[str, int]:
     if slots[0] not in request("released_slot", "/v1/availability?" + query):
         raise RuntimeError("Cancellation did not release the reserved slot")
     request("host_rejected", "/v1/services", headers={"Host": "foreign.invalid"}, status=400)
+    invitation = request(
+        "invitation",
+        "/v1/auth/invitations",
+        method="POST",
+        status=201,
+        payload={"username": "verification_member", "roles": ["RECEPTIONIST"]},
+    )
+    member = request(
+        "accept_invitation",
+        "/v1/auth/invitations/accept",
+        method="POST",
+        payload={"token": invitation["token"], "password": credentials["password"]},
+    )
+    member_headers = {"Authorization": "Bearer " + member["access_token"]}
+    if request("invited_identity", "/v1/auth/me", headers=member_headers)["roles"] != [
+        "RECEPTIONIST"
+    ]:
+        raise RuntimeError("Invitation roles were not preserved")
+    request(
+        "member_cannot_invite",
+        "/v1/auth/invitations",
+        method="POST",
+        status=403,
+        headers=member_headers,
+        payload={"username": "unauthorized_member", "roles": ["ADMIN"]},
+    )
+    request(
+        "invitation_single_use",
+        "/v1/auth/invitations/accept",
+        method="POST",
+        status=401,
+        payload={"token": invitation["token"], "password": credentials["password"]},
+    )
+    request("member_logout", "/v1/auth/logout", method="POST", status=204, headers=member_headers)
+    request("member_access_revoked", "/v1/auth/me", status=401, headers=member_headers)
+    request(
+        "member_refresh_revoked",
+        "/v1/auth/refresh",
+        method="POST",
+        status=401,
+        payload={"refresh_token": member["refresh_token"]},
+    )
+    rotated = request(
+        "refresh_rotation",
+        "/v1/auth/refresh",
+        method="POST",
+        payload={"refresh_token": token["refresh_token"]},
+    )
+    request("previous_access_revoked", "/v1/auth/me", status=401)
+    authorization["Authorization"] = "Bearer " + rotated["access_token"]
+    request("renewed_identity", "/v1/auth/me")
+    request(
+        "refresh_reuse_rejected",
+        "/v1/auth/refresh",
+        method="POST",
+        status=401,
+        payload={"refresh_token": token["refresh_token"]},
+    )
+    request("replayed_session_revoked", "/v1/auth/me", status=401)
+    token = request("login_after_replay", "/v1/auth/token", method="POST", payload=credentials)
+    authorization["Authorization"] = "Bearer " + token["access_token"]
+    request(
+        "password_change",
+        "/v1/auth/password",
+        method="POST",
+        status=204,
+        payload={
+            "current_password": credentials["password"],
+            "new_password": credentials["password"] + "-Rotated",
+        },
+    )
+    request("password_change_revokes_access", "/v1/auth/me", status=401)
+    changed = request(
+        "login_after_password_change",
+        "/v1/auth/token",
+        method="POST",
+        payload={**credentials, "password": credentials["password"] + "-Rotated"},
+    )
+    authorization["Authorization"] = "Bearer " + changed["access_token"]
+    request("changed_password_identity", "/v1/auth/me")
     return checks
 
 
