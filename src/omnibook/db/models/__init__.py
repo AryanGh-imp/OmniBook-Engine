@@ -1,6 +1,7 @@
 """Booking model exports; importing this package registers the complete schema."""
 
 from .appointments import AppointmentLogs, Appointments
+from .authentication import AuthSessions, ConsumedRefreshTokens, Invitations
 from .base import Base
 from .calendar import ScheduleBreaks, ScheduleExceptions, WeeklySchedules
 from .catalog import BookingResources, ResourceServices, ServiceCategories, Services
@@ -12,6 +13,9 @@ from .tenancy import TenantConfig, Tenants
 
 __all__ = [
     "Base",
+    "Invitations",
+    "AuthSessions",
+    "ConsumedRefreshTokens",
     "Tenants",
     "Users",
     "Roles",

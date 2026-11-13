@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     jwt_issuer: str = Field(min_length=1, max_length=256)
     jwt_audience: str = Field(min_length=1, max_length=256)
     access_token_seconds: int = Field(default=600, ge=60, le=900)
+    session_seconds: int = Field(default=604800, ge=3600, le=2592000)
+    invitation_seconds: int = Field(default=86400, ge=900, le=604800)
     allowed_hosts: list[str] = Field(min_length=1)
     cors_origins: list[str] = Field(default_factory=list)
     enable_docs: bool = False

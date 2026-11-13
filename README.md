@@ -4,7 +4,7 @@ A configurable booking engine for PostgreSQL, implemented with SQLAlchemy 2.0. I
 
 This repository develops **OmniBook Engine**, the backend. **OmniBook** is the separate UI project and communicates with Engine through its HTTP API. See [project boundaries](docs/architecture.md#project-boundaries) for ownership and API compatibility.
 
-The package includes persistence and domain services, a FastAPI/Pydantic HTTP API, short-lived RS256 JWT authentication and database-backed RBAC. Docker Compose, Nginx TLS configuration and GitHub Actions checks are supplied. See the authoritative [technology stack](docs/technology-stack.md) for responsibilities and implementation status.
+The package includes persistence and domain services, a FastAPI/Pydantic HTTP API, short-lived RS256 JWT authentication and database-backed RBAC. Administrator-issued invitations, rotating refresh credentials and revocable sessions manage account access. Docker Compose, Nginx TLS configuration and GitHub Actions checks are supplied. See the authoritative [technology stack](docs/technology-stack.md) for responsibilities and implementation status.
 
 ## Requirements and installation
 
@@ -34,6 +34,8 @@ uv run omnibook create-admin --tenant-id 1 --username additional_admin
 ```
 
 Provisioning commands prompt for application passwords. Database credentials come from the environment rather than command arguments. New tenants start with optional modules disabled; configure modules, resources, services and schedules through the domain API before booking.
+
+Business administrators invite accounts through the HTTP API. Existing global accounts must prove their current password to accept an invitation. Operator recovery uses `uv run omnibook reset-password --username <username>` and revokes the account's sessions across businesses. See [account lifecycle](docs/api.md#invitations-and-account-ownership) for the complete policy.
 
 ## HTTP API and containers
 

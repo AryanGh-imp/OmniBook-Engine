@@ -12,7 +12,7 @@ from omnibook.db import models
 
 configure_mappers()
 assert models.Base is Base
-assert len(Base.metadata.tables) == len(Base.registry.mappers) == 23
+assert len(Base.metadata.tables) == len(Base.registry.mappers) == 26
 exports = {getattr(models, name) for name in models.__all__ if name != 'Base'}
 assert exports == {mapper.class_ for mapper in Base.registry.mappers}
 assert all(mapper.local_table.metadata is Base.metadata for mapper in Base.registry.mappers)

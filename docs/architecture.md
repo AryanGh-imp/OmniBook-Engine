@@ -54,17 +54,19 @@ Booking requires a timezone-aware `datetime`. Availability requires a `date` wit
 - `services`: booking, status, calendar and record operations.
 - `migration`: Alembic upgrades using a SQLAlchemy connection.
 - `provisioning` and `cli`: administrative tenant and account setup.
+- `api.sessions` and `api.invitations`: persistent HTTP sessions and administrator-controlled onboarding.
 
 The initial schema does not offer an automatic destructive downgrade. Use a reviewed forward migration or restore a verified backup when persistent booking history must be recovered.
 
 ## Model organization
 
-`omnibook.db.models` exports all 23 mapped classes and `Base`. Existing imports such as `from omnibook.db import models as m` remain supported. Importing the package, including a direct import of `models.base`, registers every table before Alembic or a session uses the metadata.
+`omnibook.db.models` exports all 26 mapped classes and `Base`. Existing imports such as `from omnibook.db import models as m` remain supported. Importing the package, including a direct import of `models.base`, registers every table before Alembic or a session uses the metadata.
 
 | Module | Mappings |
 | --- | --- |
 | `tenancy` | Tenants, TenantConfig |
 | `identity` | Users, Roles, TenantMemberships, MembershipRoles |
+| `authentication` | Invitations, AuthSessions, ConsumedRefreshTokens |
 | `catalog` | ServiceCategories, Services, BookingResources, ResourceServices |
 | `customers` | Customers, CustomerPhones, CustomerAddresses |
 | `providers` | Providers, ProviderPhones |
@@ -80,3 +82,11 @@ The initial schema does not offer an automatic destructive downgrade. Use a revi
 `api/` separates settings, token validation, request boundaries, explicit topic DTOs and route groups. Fixed CRUD route registration shares transaction and response handling without accepting resource classes from clients. Booking, identity and role routes use dedicated commands. Every handler finishes its transaction before returning success.
 
 `services/` groups record operations, bookings, role commands and availability, with explicit public exports. Shared record access validates positive bigint IDs and applies tenant context. Availability builds valid civil-time candidates, excludes DST gaps and ambiguous folds, and performs one batched PostgreSQL query through the owner-controlled availability function. Database policies and constraints remain the final authority.
+
+## Account lifecycle
+
+Global accounts join a business through an administrator-issued invitation. New-account creation, membership, roles, invitation consumption and the initial session commit together. Existing-account acceptance proves the current password without replacing it. Native functions recheck invitation validity and credential snapshots after locking, preventing stale password proof from establishing a session during recovery.
+
+Persistent sessions bind a business and account to a current access-token identifier and a hashed opaque refresh credential. Renewal locks the session, records the consumed digest and replaces both credentials atomically. Replay revocation commits before an authentication error is returned. Session expiry is fixed at creation. Logout is business-scoped; password change and operator recovery revoke sessions for the global account across businesses.
+
+Migration `0002` adds authentication state while preserving the initial revision's SQL assets and existing domain data. The new session check requires clients with previously issued stateless access tokens to log in again after the upgrade. Public registration, invitation delivery and automated recovery messaging are outside the backend contract.

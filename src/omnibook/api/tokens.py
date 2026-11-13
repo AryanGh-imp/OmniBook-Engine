@@ -42,7 +42,7 @@ class TokenManager:
             raise ValueError("Active JWT private/public keys do not match")
         self.private_key = private
 
-    def issue(self, principal: Principal) -> str:
+    def issue(self, principal: Principal, *, identifier: uuid.UUID | None = None) -> str:
         now = int(time.time())
         return jwt.encode(
             {
@@ -53,7 +53,7 @@ class TokenManager:
                 "iat": now,
                 "nbf": now,
                 "exp": now + self.settings.access_token_seconds,
-                "jti": str(uuid.uuid4()),
+                "jti": str(identifier or uuid.uuid4()),
                 "token_use": "access",
             },
             self.private_key,
@@ -62,6 +62,9 @@ class TokenManager:
         )
 
     def verify(self, token: str) -> Principal:
+        return self.verify_details(token)[0]
+
+    def verify_details(self, token: str) -> tuple[Principal, uuid.UUID]:
         try:
             if len(token) > 8192:
                 raise ValueError
@@ -111,6 +114,6 @@ class TokenManager:
                 raise ValueError
             if not isinstance(claims["jti"], str) or str(uuid.UUID(claims["jti"])) != claims["jti"]:
                 raise ValueError
-            return Principal(claims["tenant_id"], int(subject))
+            return Principal(claims["tenant_id"], int(subject)), uuid.UUID(claims["jti"])
         except (jwt.InvalidTokenError, ValueError, TypeError, KeyError):
             raise PermissionError("Invalid access token") from None

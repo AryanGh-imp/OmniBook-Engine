@@ -17,7 +17,7 @@ Runtime transactions reject privileged or schema-owner connections and verify ac
 
 ## Integration responsibilities
 
-The consuming backend must implement request authentication, session expiry, authorization of tenant selection, rate limiting, CSRF protection where applicable, output escaping, safe request logging and password recovery. Do not return raw database exceptions from administrative commands or custom integration code.
+The supplied HTTP layer implements request authentication, persistent session expiry and revocation, tenant authorization, bounded authentication attempts and password changes. Integrations must use safe credential storage and logging, output escaping, CSRF protection where applicable, private invitation delivery and an account-ownership verification process for operator recovery. Do not return raw database exceptions from administrative commands or custom integration code.
 
 Protect secrets with a secret manager or restricted environment configuration. Apply database patches, restrict network access, use encrypted backups and verify restoration. An ORM does not guarantee application security; these controls and the database trust boundary still apply.
 
@@ -37,3 +37,5 @@ Use the repository's private vulnerability reporting feature when enabled, or co
 The HTTP API accepts bearer tokens with fixed RS256 validation and an explicit verification-key allowlist. It checks active database membership for each tenant transaction and obtains roles from the server. Key material, connection secrets and production origins are externally configured; docs and CORS are disabled by default. See [API security behavior](docs/api.md#authentication-and-authorization).
 
 Explicit DTOs prevent mass assignment and omit password hashes and internal actor identities. Handler-owned transactions commit before HTTP success. JSON bodies, nesting, authentication attempts and password-hash concurrency are bounded. Error responses omit raw validation inputs, SQL and internal exception details. The [container perimeter](docs/deployment.md#runtime-and-perimeter) adds TLS and request limits. Production deployments must plan shared rate limits, key rotation and backups.
+
+Invitations can be issued only by business administrators and carry single-use, expiring opaque credentials stored as digests. Adding an existing global account requires its current password and never resets it. Refresh tokens rotate atomically; reuse revokes the session family. Access tokens are checked against current session state on every protected request. Password changes and operator recovery revoke all of the account's business sessions. Migration `0002` introduces this persistent state: access tokens issued before the upgrade cannot authenticate without a matching session, so existing clients must log in again.

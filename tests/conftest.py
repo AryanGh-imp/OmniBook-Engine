@@ -49,11 +49,15 @@ def db(engines):
     owner, runtime, migration = engines
     password = "FixtureOnly-" + secrets.token_urlsafe(24)
     encoded = hash_password(password)
-    local_date = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    local_now = datetime.now(ZoneInfo("Asia/Kolkata"))
+    local_date = local_now.date()
     days = (5 - local_date.weekday()) % 7 or 7
     booked_at = datetime.combine(
         local_date + timedelta(days=days), time(9, 30), ZoneInfo("Asia/Kolkata")
     ).astimezone(timezone.utc)
+    # Shared bookings must remain outside the default customer cancellation window.
+    if booked_at <= local_now + timedelta(hours=48):
+        booked_at += timedelta(days=7)
     mapped_tables: list[Table] = list(m.Base.metadata.sorted_tables)
     sequences = [
         column.default

@@ -23,6 +23,8 @@ uv run --frozen uvicorn omnibook.api:create_app --factory --host 127.0.0.1 --por
 | `OMNIBOOK_ALLOWED_HOSTS` | Required JSON list of explicit accepted hostnames |
 | `OMNIBOOK_CORS_ORIGINS` | Optional JSON list of HTTPS UI origins; loopback HTTP is allowed for development |
 | `OMNIBOOK_ACCESS_TOKEN_SECONDS` | Access lifetime, 60–900 seconds; default 600 |
+| `OMNIBOOK_SESSION_SECONDS` | Fixed session lifetime, 3600–2592000 seconds; default 604800 (7 days) |
+| `OMNIBOOK_INVITATION_SECONDS` | Invitation lifetime, 900–604800 seconds; default 86400 (24 hours) |
 | `OMNIBOOK_ENABLE_DOCS` | Enables `/docs` and `/openapi.json`; default false |
 | `OMNIBOOK_MAX_BODY_BYTES` | JSON body limit; default 300000 bytes |
 | `OMNIBOOK_ALLOW_LOCAL_INSECURE` | Development exception for loopback PostgreSQL only |
@@ -31,11 +33,29 @@ Database TLS uses `sslmode=verify-full` and a trusted CA. Connection establishme
 
 ## Authentication and authorization
 
-`POST /v1/auth/token` accepts a JSON object containing `tenant_id`, `username` and `password`, then returns `access_token`, `token_type: bearer` and `expires_in`. Send the token only as `Authorization: Bearer <access_token>`. Passwords and tokens must be omitted from application, proxy and client logs.
+`POST /v1/auth/token` accepts a JSON object containing `tenant_id`, `username` and `password`, then returns `access_token`, `token_type: bearer`, `expires_in` and an opaque `refresh_token`. Send the access token only as `Authorization: Bearer <access_token>`. Passwords and tokens must be omitted from application, proxy and client logs.
 
 The API verifies an explicit RS256 algorithm, known local `kid`, `typ: at+jwt`, signature, issuer, audience, expiration, issuance time, not-before time, subject, tenant ID, token use and unique token ID. Tokens carry identity rather than authorization decisions. Every protected operation starts a tenant transaction and rechecks active database membership, user and tenant status. `/v1/auth/me` returns the current identity and roles from the database.
 
-Keep old public keys during rotation until their issued access tokens expire. Reload or restart workers after changing the keyring. Removing a key invalidates its tokens. Deactivating a membership or account prevents subsequent protected operations; removing a role changes authorization immediately. There is no refresh-token, public-registration, password-recovery or logout-revocation endpoint. Account creation remains an operational provisioning command.
+Keep old public keys during rotation until their issued access tokens expire. Reload or restart workers after changing the keyring. Removing a key invalidates its tokens. Deactivating a business, membership or account prevents subsequent protected operations; removing a role changes authorization immediately. Access tokens must also match an unexpired, unrevoked database session.
+
+### Invitations and account ownership
+
+Only business administrators can issue invitations through `POST /v1/auth/invitations`, with `username` and one or more of `ADMIN`, `RECEPTIONIST`, `PROVIDER` and `CUSTOMER`. The response includes an opaque `token` once; subsequent listings omit the token and its digest. Administrators can list and revoke invitations within their business. There is no public registration endpoint.
+
+Deliver the invitation privately using your application's delivery channel. `POST /v1/auth/invitations/accept` accepts `token` and `password`. For a new username it creates the global account, business membership, assigned roles and initial session atomically. For an existing global account, the password must prove ownership of that account; acceptance never changes its password. Invitations are single-use, expire and become unusable if the issuing administrator loses permission. A failed acceptance rolls back onboarding.
+
+The first administrator is provisioned by the owner-only `create-tenant` command. Usernames are normalized and global across businesses. Linking a customer or provider profile to a membership remains an explicit administrator operation; invitation acceptance does not create those domain profiles.
+
+### Session renewal and password changes
+
+`POST /v1/auth/refresh` accepts `{refresh_token}` and returns a new token pair. Each renewal consumes the previous refresh token and invalidates its previous access token immediately. The session's maximum expiry does not slide. Reusing a consumed refresh token revokes that session family, including its latest access and refresh tokens; other sessions remain valid. Serialize renewal requests in clients and replace both tokens together. A concurrent duplicate renewal or retry after a lost response can revoke the session and require a fresh login.
+
+`GET /v1/auth/sessions` lists the caller's sessions in the current business. `DELETE /v1/auth/sessions/{identifier}` revokes one, `POST /v1/auth/logout` revokes the current session, and `POST /v1/auth/logout-all` revokes the caller's sessions in the current business. Invitation and session lists use UUID `after` pagination and return arrays, with `limit` from 1 to 100. Raw refresh credentials are stored only as SHA-256 digests; consumed digests remain associated with the session for replay detection.
+
+`POST /v1/auth/password` requires `current_password` and `new_password` (12–256 characters). A successful change revokes the account's sessions across all businesses and requires login again. A business administrator cannot reset another global account's password. Operator recovery uses the owner-only CLI `omnibook reset-password --username <username>`, prompts for the replacement password and revokes all sessions. The operator must verify account ownership through an appropriate recovery process before running it.
+
+Use HTTPS and keep browser refresh credentials out of URLs and logs. A UI that stores credentials in cookies must provide its own cookie and CSRF controls. Invitation delivery and automated recovery messaging are outside the Engine's HTTP contract.
 
 Database row policies enforce object and tenant access. The API selects resource classes on the server and accepts only explicit editable fields. Clients cannot submit tenant context, database credentials, password hashes, booking snapshots, log actors or generated record IDs.
 
@@ -45,6 +65,12 @@ Database row policies enforce object and tenant access. The API selects resource
 | --- | --- |
 | `/health/live`, `/health/ready` | Process liveness; schema access and restricted database-role readiness |
 | `/v1/auth/token`, `/v1/auth/me` | Login; current authenticated identity |
+| `/v1/auth/refresh` | Rotate refresh and access credentials |
+| `/v1/auth/invitations`, `/v1/auth/invitations/{identifier}` | Administrator-only issue, list and revoke |
+| `/v1/auth/invitations/accept` | Accept a single-use invitation |
+| `/v1/auth/sessions`, `/v1/auth/sessions/{identifier}` | List and revoke the caller's business sessions |
+| `/v1/auth/logout`, `/v1/auth/logout-all` | Revoke current or all current-business sessions |
+| `/v1/auth/password` | Change the caller's global password and revoke all sessions |
 | `/v1/appointments` | List, get and create bookings |
 | `/v1/appointments/{id}/status` | Validated status transition |
 | `/v1/appointments/{id}/reschedule` | Atomic cancellation and replacement booking |
@@ -83,7 +109,7 @@ Handlers own their transaction contexts, validate response DTOs while the sessio
 
 Domain, authentication and request-validation errors use `{error: {code, message}}`; request validation may include field paths and error types. Error responses exclude raw request values, secrets, SQL and internal exception details. Host/protocol and proxy-generated rejections may use the middleware or Nginx response format. Errors and API responses carry `Cache-Control: no-store`.
 
-The per-process login limiter bounds account attempts, peer attempts, memory and Argon2 verification concurrency. Behind the supplied proxy, the application sees the proxy as its peer, so its peer budget is an aggregate login budget; Nginx independently limits real client IPs. Multiple workers or replicas require a shared production limiter and capacity planning. Uvicorn ignores forwarded headers in the supplied configuration.
+The per-process authentication limiter bounds account or credential attempts, peer attempts, memory and Argon2 verification concurrency across login, invitation acceptance, renewal and password changes. Behind the supplied proxy, the application sees the proxy as its peer, so its peer budget is aggregate; Nginx independently limits real client IPs. Multiple workers or replicas require a shared production limiter and capacity planning. Uvicorn ignores forwarded headers in the supplied configuration.
 
 Regenerate the contract after route or DTO changes:
 

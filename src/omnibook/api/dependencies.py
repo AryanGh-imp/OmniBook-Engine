@@ -20,11 +20,18 @@ def principal(
             401, "Bearer access token required", headers={"WWW-Authenticate": "Bearer"}
         )
     try:
-        return request.app.state.tokens.verify(credentials.credentials)
+        identity, identifier = request.app.state.tokens.verify_details(credentials.credentials)
     except PermissionError:
         raise HTTPException(
             401, "Invalid access token", headers={"WWW-Authenticate": "Bearer"}
         ) from None
+    session_id = request.app.state.sessions.check_access(identity, identifier)
+    if session_id is None:
+        raise HTTPException(
+            401, "Invalid or revoked access token", headers={"WWW-Authenticate": "Bearer"}
+        )
+    request.state.auth_session_id = session_id
+    return identity
 
 
 Verified = Annotated[Principal, Depends(principal)]

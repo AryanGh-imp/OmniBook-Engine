@@ -38,30 +38,36 @@ def verify_password(encoded: str, password: str) -> bool:
         return False
 
 
-def authenticate(engine: Engine, tenant_id: int, login: str, password: str) -> Principal:
-    if not valid_identity(tenant_id):
-        raise PermissionError("Invalid credentials or membership")
+def check_login(connection, login: str, password: str) -> tuple[int, str]:
+    """Verify credentials and return their snapshot for atomic session creation."""
     try:
         normalized = username(login)
     except ValueError:
         normalized = "!invalid!"
-    with engine.connect() as connection:
-        record = (
-            connection.execute(
-                text("SELECT * FROM omnibook.lookup_login(:login)"), {"login": normalized}
-            )
-            .mappings()
-            .first()
+    record = (
+        connection.execute(
+            text("SELECT * FROM omnibook.lookup_login(:login)"), {"login": normalized}
         )
-        valid = verify_password(record["password_hash"] if record else _dummy_hash, password)
-        if not record or not valid or record["status"] != "ACTIVE":
-            raise PermissionError("Invalid credentials or membership")
+        .mappings()
+        .first()
+    )
+    valid = verify_password(record["password_hash"] if record else _dummy_hash, password)
+    if not record or not valid or record["status"] != "ACTIVE":
+        raise PermissionError("Invalid credentials or membership")
+    return record["id"], record["password_hash"]
+
+
+def authenticate(engine: Engine, tenant_id: int, login: str, password: str) -> Principal:
+    if not valid_identity(tenant_id):
+        raise PermissionError("Invalid credentials or membership")
+    with engine.connect() as connection:
+        identifier, _ = check_login(connection, login, password)
         allowed = connection.execute(
             text(
                 "SELECT omnibook.has_role(:t,:u,ARRAY['ADMIN','RECEPTIONIST','PROVIDER','CUSTOMER'])"
             ),
-            {"t": tenant_id, "u": record["id"]},
+            {"t": tenant_id, "u": identifier},
         ).scalar_one()
         if not allowed:
             raise PermissionError("Invalid credentials or membership")
-        return Principal(tenant_id, record["id"])
+        return Principal(tenant_id, identifier)

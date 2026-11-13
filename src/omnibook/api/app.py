@@ -19,6 +19,7 @@ from .limits import LoginLimiter
 from .middleware import RequestBoundary
 from .routes import auth, bookings, tenancy
 from .routes.registry import add_record_routes
+from .sessions import SessionManager
 from .settings import Settings
 from .tokens import TokenManager
 
@@ -78,6 +79,7 @@ def create_app(settings: Settings | None = None, *, engine: Engine | None = None
     app.state.settings = settings
     app.state.engine = engine
     app.state.tokens = tokens
+    app.state.sessions = SessionManager(engine, tokens, settings)
     app.state.login_limiter = LoginLimiter()
 
     @app.exception_handler(HTTPException)

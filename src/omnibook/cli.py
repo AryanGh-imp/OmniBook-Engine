@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .db.session import make_engine
 from .domain import DomainError
 from .migration import upgrade
-from .provisioning import provision_admin, provision_tenant
+from .provisioning import provision_admin, provision_tenant, reset_password
 
 
 def _password() -> str:
@@ -32,6 +32,10 @@ def main() -> None:
     admin = subcommands.add_parser("create-admin", help="Create an additional administrator")
     admin.add_argument("--tenant-id", type=int, required=True)
     admin.add_argument("--username", required=True)
+    recovery = subcommands.add_parser(
+        "reset-password", help="Recover a global account and revoke all its sessions"
+    )
+    recovery.add_argument("--username", required=True)
     args = parser.parse_args()
     url = os.environ.get("OMNIBOOK_MIGRATION_URL")
     url_file = os.environ.get("OMNIBOOK_MIGRATION_URL_FILE")
@@ -68,11 +72,14 @@ def main() -> None:
                 admin_password=_password(),
             )
             print(f"Tenant created: {identifier}")
-        else:
+        elif args.command == "create-admin":
             identifier = provision_admin(
                 engine, tenant_id=args.tenant_id, login=args.username, password=_password()
             )
             print(f"Administrator created: {identifier}")
+        else:
+            identifier = reset_password(engine, login=args.username, password=_password())
+            print(f"Account password reset; all sessions revoked: {identifier}")
     except (DomainError, ValueError) as error:
         parser.exit(1, f"Error: {error}\n")
     except SQLAlchemyError:

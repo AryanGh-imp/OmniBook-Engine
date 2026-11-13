@@ -1,8 +1,10 @@
 """HTTPX-backed API tests with real PostgreSQL transactions and tenant policies."""
 
+import hashlib
 import json
 import time
-from datetime import timedelta
+import uuid
+from datetime import datetime, timedelta, timezone
 from functools import partial
 
 import anyio
@@ -79,7 +81,9 @@ def client(db, api_settings):
         lifespan = app.router.lifespan_context(app)
         portal.call(lifespan.__aenter__)
         try:
-            yield APIClient(app, portal, transport)
+            wrapper = APIClient(app, portal, transport)
+            wrapper.db = db
+            yield wrapper
         finally:
             portal.call(transport.aclose)
             portal.call(partial(lifespan.__aexit__, None, None, None))
@@ -87,6 +91,25 @@ def client(db, api_settings):
 
 def headers(client, tenant=1, user=1):
     token = client.app.state.tokens.issue(Principal(tenant, user))
+    _, identifier = client.app.state.tokens.verify_details(token)
+    from sqlalchemy.orm import Session
+
+    from omnibook.db import models as m
+
+    with client.db["owner_engine"].begin() as connection:
+        connection.execute(text("SET LOCAL ROLE omnibook_owner"))
+        with Session(bind=connection) as session:
+            session.add(
+                m.AuthSessions(
+                    id=uuid.uuid4(),
+                    tenant_id=tenant,
+                    user_id=user,
+                    access_jti=identifier,
+                    refresh_hash=hashlib.sha256(uuid.uuid4().bytes).hexdigest(),
+                    expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+                )
+            )
+            session.flush()
     return {"Authorization": "Bearer " + token}
 
 
@@ -483,7 +506,11 @@ def test_openapi_contract(api_settings):
     ids = [operation["operationId"] for operation in operations]
     assert len(ids) == len(set(ids))
     for path, item in schema["paths"].items():
-        if path.startswith("/v1/") and path != "/v1/auth/token":
+        if path.startswith("/v1/") and path not in {
+            "/v1/auth/token",
+            "/v1/auth/refresh",
+            "/v1/auth/invitations/accept",
+        }:
             for operation in item.values():
                 assert operation.get("security"), path
     assert "password_hash" not in json.dumps(schema)

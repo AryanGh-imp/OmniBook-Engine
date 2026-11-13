@@ -1,6 +1,6 @@
 """Administrative provisioning with SQLAlchemy ORM and a separate owner login."""
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -81,6 +81,29 @@ def provision_admin(engine: Engine, *, tenant_id: int, login: str, password: str
             session.flush()
             session.add(
                 m.MembershipRoles(tenant_id=tenant_id, membership_id=member.id, role_id=role.id)
+            )
+            session.flush()
+            return user.id
+
+
+def reset_password(engine: Engine, *, login: str, password: str) -> int:
+    """Operator-only recovery of a global account, revoking every tenant session."""
+    normalized, encoded = username(login), hash_password(password)
+    with engine.begin() as connection:
+        connection.execute(text("SET LOCAL ROLE omnibook_owner"))
+        connection.execute(text("SELECT pg_advisory_xact_lock(1749001,1)"))
+        connection.execute(text('SELECT id FROM omnibook."Tenants" ORDER BY id FOR UPDATE'))
+        with Session(bind=connection) as session:
+            user = session.scalar(
+                select(m.Users).where(m.Users.username == normalized).with_for_update()
+            )
+            if user is None:
+                raise DomainError("Account does not exist")
+            user.password_hash = encoded
+            session.execute(
+                update(m.AuthSessions)
+                .where(m.AuthSessions.user_id == user.id)
+                .values(revoked_at=func.now())
             )
             session.flush()
             return user.id
