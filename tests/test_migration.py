@@ -8,13 +8,13 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import inspect, select, text
+from sqlalchemy import Table, inspect, select, text
 
 from omnibook.auth import authenticate
 from omnibook.db import models as m
 from omnibook.db.session import transaction
 from omnibook.domain import DomainError
-from omnibook.migration import migration_config, upgrade
+from omnibook.migration import compare_server_defaults, migration_config, upgrade
 from omnibook.provisioning import provision_admin, provision_tenant
 
 
@@ -45,6 +45,7 @@ def test_migration_idempotence_and_mapped_schema(engines):
         assert set(deployed.get_table_names(schema="omnibook")) == {
             t.name for t in m.Base.metadata.tables.values()
         }
+        table: Table
         for table in m.Base.metadata.tables.values():
             columns = {c["name"]: c for c in deployed.get_columns(table.name, schema="omnibook")}
             assert set(columns) == set(table.columns.keys())
@@ -60,11 +61,11 @@ def test_migration_idempotence_and_mapped_schema(engines):
             connection,
             opts={
                 "include_schemas": True,
-                "include_name": lambda name, type_, parent: name == "omnibook"
-                if type_ == "schema"
-                else True,
+                "include_name": lambda name, type_, parent: (
+                    name == "omnibook" if type_ == "schema" else True
+                ),
                 "compare_type": True,
-                "compare_server_default": True,
+                "compare_server_default": compare_server_defaults,
                 "version_table_schema": "omnibook_migrations",
             },
         )
@@ -138,3 +139,53 @@ def test_tenant_and_admin_provisioning_is_atomic(db):
             is None
         )
     assert authenticate(db["engine"], tenant_id, "sample_admin", password) == principal
+
+
+def test_metadata_comparison_does_not_advance_sequences(engines):
+    owner, _, _ = engines
+    with owner.connect() as connection:
+        before = connection.scalar(text("SELECT last_value FROM omnibook.services_id_seq"))
+        context = MigrationContext.configure(
+            connection,
+            opts={
+                "include_schemas": True,
+                "include_name": lambda name, kind, parent: (
+                    name == "omnibook" if kind == "schema" else True
+                ),
+                "compare_server_default": compare_server_defaults,
+            },
+        )
+        assert compare_metadata(context, m.Base.metadata) == []
+        assert connection.scalar(text("SELECT last_value FROM omnibook.services_id_seq")) == before
+
+
+def test_metadata_comparison_detects_a_changed_sequence(engines):
+    owner, _, _ = engines
+    with owner.connect() as connection:
+        operation = connection.begin()
+        try:
+            connection.execute(text("SET LOCAL ROLE omnibook_owner"))
+            connection.execute(
+                text(
+                    "ALTER TABLE omnibook.\"Services\" ALTER COLUMN id SET DEFAULT nextval('omnibook.customers_id_seq'::regclass)"
+                )
+            )
+            context = MigrationContext.configure(
+                connection,
+                opts={
+                    "include_schemas": True,
+                    "include_name": lambda name, kind, parent: (
+                        name == "omnibook" if kind == "schema" else True
+                    ),
+                    "compare_server_default": compare_server_defaults,
+                },
+            )
+            differences = compare_metadata(context, m.Base.metadata)
+            assert any(
+                change[0] == "modify_default" and change[2:4] == ("Services", "id")
+                for group in differences
+                if isinstance(group, list)
+                for change in group
+            )
+        finally:
+            operation.rollback()

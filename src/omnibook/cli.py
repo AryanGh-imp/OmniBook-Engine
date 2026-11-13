@@ -3,6 +3,7 @@
 import argparse
 import getpass
 import os
+from pathlib import Path
 
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -33,6 +34,17 @@ def main() -> None:
     admin.add_argument("--username", required=True)
     args = parser.parse_args()
     url = os.environ.get("OMNIBOOK_MIGRATION_URL")
+    url_file = os.environ.get("OMNIBOOK_MIGRATION_URL_FILE")
+    if url and url_file:
+        parser.error("Configure either the migration URL or its secret file, not both")
+    if url_file:
+        try:
+            path = Path(url_file)
+            if path.stat().st_size > 16384:
+                raise ValueError
+            url = path.read_text(encoding="utf8").strip()
+        except (OSError, ValueError):
+            parser.error("Cannot read the migration connection secret")
     if not url:
         parser.error("OMNIBOOK_MIGRATION_URL must reference the dedicated migration login")
     try:

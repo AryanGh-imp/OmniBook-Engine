@@ -3,33 +3,34 @@
 import os
 
 from alembic import context
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 
 from omnibook.db.models import Base
 from omnibook.db.session import make_engine
+from omnibook.migration import compare_server_defaults
 
 config = context.config
 
 
-def include_name(name, type_, parent_names):
+def include_name(name, type_, _parent_names):
     return name == "omnibook" if type_ == "schema" else True
 
 
-def run_online(connection):
-    connection.execute(text("SET LOCAL ROLE omnibook_owner"))
-    connection.execute(text("SELECT pg_advisory_xact_lock(1749001, 4)"))
-    connection.execute(
+def run_online(db_connection: Connection) -> None:
+    db_connection.execute(text("SET LOCAL ROLE omnibook_owner"))
+    db_connection.execute(text("SELECT pg_advisory_xact_lock(1749001, 4)"))
+    db_connection.execute(
         text("CREATE SCHEMA IF NOT EXISTS omnibook_migrations AUTHORIZATION omnibook_owner")
     )
-    connection.execute(text("REVOKE ALL ON SCHEMA omnibook_migrations FROM PUBLIC"))
+    db_connection.execute(text("REVOKE ALL ON SCHEMA omnibook_migrations FROM PUBLIC"))
     context.configure(
-        connection=connection,
+        connection=db_connection,
         target_metadata=Base.metadata,
         include_schemas=True,
         include_name=include_name,
         version_table_schema="omnibook_migrations",
         compare_type=True,
-        compare_server_default=True,
+        compare_server_default=compare_server_defaults,
     )
     with context.begin_transaction():
         context.run_migrations()

@@ -2,9 +2,10 @@
 
 import copy
 from datetime import date, datetime, time, timedelta, timezone
+from typing import Any
 from zoneinfo import ZoneInfo
 
-ROWS = {
+ROWS: dict[str, list[dict[str, Any]]] = {
     "Tenants": [
         {"id": 1, "name": "Example Business", "timezone": "Asia/Kolkata", "status": "ACTIVE"},
         {"id": 2, "name": "Example Business", "timezone": "Asia/Kolkata", "status": "ACTIVE"},
@@ -362,7 +363,7 @@ ROWS = {
 }
 
 
-def rows_for(start):
+def rows_for(start: datetime) -> dict[str, list[dict[str, Any]]]:
     rows = copy.deepcopy(ROWS)
     for records in rows.values():
         for row in records:

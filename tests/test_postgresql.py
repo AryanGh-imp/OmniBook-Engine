@@ -560,11 +560,11 @@ def test_concurrent_customer_limit_across_resources(db, admin):
         other = pair.id
     barrier = Barrier(2)
 
-    def run(pair):
+    def run(pair_id):
         barrier.wait()
         try:
-            with transaction(db["engine"], admin) as s:
-                booking(s, db, resource_service_id=pair)
+            with transaction(db["engine"], admin) as worker_session:
+                booking(worker_session, db, resource_service_id=pair_id)
             return True
         except DomainError:
             return False

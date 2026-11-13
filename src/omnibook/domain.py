@@ -14,6 +14,7 @@ import regex
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 from sqlalchemy import select
+from sqlalchemy.orm import InstrumentedAttribute
 
 from .db import models as m
 
@@ -55,6 +56,10 @@ SCHEMA_KEYS = {
 
 class DomainError(ValueError):
     code = "validation_failed"
+
+
+class RecordNotFoundError(DomainError):
+    code = "not_found"
 
 
 def json_object(value, *, allow_none=False):
@@ -190,7 +195,7 @@ def validate_response(definition, payload):
     validate_schema(definition)
     steps = 0
 
-    def pattern(validator, expression, instance, schema):
+    def pattern(validator, expression, instance, _schema):
         if validator.is_type(instance, "string") and not pattern_matches(expression, instance):
             yield jsonschema.ValidationError("String does not match the field pattern")
 
@@ -259,15 +264,21 @@ def fields(session, record, scope, *, supplied=None, required_only=False):
         if required_only and mode != "REQUIRED":
             continue
         if key == "contact_phone":
-            cls, owner = (
-                (m.ProviderPhones, m.ProviderPhones.provider_id)
-                if scope == "PROVIDER"
-                else (m.CustomerPhones, m.CustomerPhones.customer_id)
-            )
+            phone_number: InstrumentedAttribute[str]
+            phone_tenant: InstrumentedAttribute[int]
+            phone_owner: InstrumentedAttribute[int]
+            if scope == "PROVIDER":
+                phone_number = m.ProviderPhones.phone_number
+                phone_tenant = m.ProviderPhones.tenant_id
+                phone_owner = m.ProviderPhones.provider_id
+            else:
+                phone_number = m.CustomerPhones.phone_number
+                phone_tenant = m.CustomerPhones.tenant_id
+                phone_owner = m.CustomerPhones.customer_id
             value = list(
                 session.scalars(
-                    select(cls.phone_number).where(
-                        cls.tenant_id == record.tenant_id, owner == record.id
+                    select(phone_number).where(
+                        phone_tenant == record.tenant_id, phone_owner == record.id
                     )
                 )
             )
@@ -324,6 +335,8 @@ def fields(session, record, scope, *, supplied=None, required_only=False):
         if "enum" in rules and value not in rules["enum"]:
             raise DomainError("Field value mismatch")
         if rules.get("not_future"):
+            if not isinstance(value, str):
+                raise DomainError("Field must contain a valid date")
             try:
                 parsed = date.fromisoformat(value)
             except (ValueError, TypeError):

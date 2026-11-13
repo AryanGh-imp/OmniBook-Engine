@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from fixtures import rows_for
-from sqlalchemy import text
+from sqlalchemy import Sequence, Table, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
@@ -54,6 +54,13 @@ def db(engines):
     booked_at = datetime.combine(
         local_date + timedelta(days=days), time(9, 30), ZoneInfo("Asia/Kolkata")
     ).astimezone(timezone.utc)
+    mapped_tables: list[Table] = list(m.Base.metadata.sorted_tables)
+    sequences = [
+        column.default
+        for table in mapped_tables
+        for column in table.columns
+        if isinstance(column.default, Sequence)
+    ]
     with owner.begin() as connection:
         connection.execute(text("SET LOCAL ROLE omnibook_owner"))
         tables = ", ".join(
@@ -61,7 +68,7 @@ def db(engines):
         )
         connection.execute(text("TRUNCATE " + tables + " CASCADE"))
         # Reset only fixture-owned sequences; role definitions come from the migration.
-        for sequence in m.Base.metadata._sequences.values():
+        for sequence in sequences:
             if sequence.name != "roles_id_seq":
                 connection.execute(text(f"ALTER SEQUENCE omnibook.{sequence.name} RESTART WITH 1"))
         with Session(bind=connection) as session:
@@ -113,14 +120,10 @@ def db(engines):
             session.get(m.Customers, (1, 7)).membership_id = 4
             session.get(m.Customers, (1, 8)).membership_id = 5
             session.flush()
-        for sequence in m.Base.metadata._sequences.values():
+        for sequence in sequences:
             if sequence.name == "roles_id_seq":
                 continue
-            table = next(
-                t
-                for t in m.Base.metadata.tables.values()
-                if any(c.default is sequence for c in t.columns)
-            )
+            table = next(t for t in mapped_tables if any(c.default is sequence for c in t.columns))
             connection.execute(
                 text(
                     f"SELECT setval('omnibook.{sequence.name}', greatest(coalesce((SELECT max(id) FROM omnibook.\"{table.name}\"),0),1),true)"

@@ -6,15 +6,17 @@ import unicodedata
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from sqlalchemy import text
+from sqlalchemy import Engine, text
 
-from .db.session import Principal
+from .db.session import Principal, valid_identity
 
 _hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2, hash_len=32, salt_len=16)
 _dummy_hash = _hasher.hash(secrets.token_urlsafe(32))
 
 
 def username(value: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError("Invalid username")
     result = unicodedata.normalize("NFKC", value).strip().casefold()
     if not re.fullmatch(r"[a-z0-9][a-z0-9_.@+\-]{2,127}", result):
         raise ValueError("Invalid username")
@@ -28,7 +30,7 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(encoded: str, password: str) -> bool:
-    if not isinstance(password, str) or len(password) > 256:
+    if not isinstance(encoded, str) or not isinstance(password, str) or len(password) > 256:
         return False
     try:
         return _hasher.verify(encoded, password)
@@ -36,7 +38,9 @@ def verify_password(encoded: str, password: str) -> bool:
         return False
 
 
-def authenticate(engine, tenant_id: int, login: str, password: str) -> Principal:
+def authenticate(engine: Engine, tenant_id: int, login: str, password: str) -> Principal:
+    if not valid_identity(tenant_id):
+        raise PermissionError("Invalid credentials or membership")
     try:
         normalized = username(login)
     except ValueError:

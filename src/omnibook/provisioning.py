@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from .auth import hash_password, username
 from .db import models as m
+from .db.session import valid_identity
 from .domain import DomainError
 
 
@@ -57,6 +58,8 @@ def provision_tenant(
 
 def provision_admin(engine: Engine, *, tenant_id: int, login: str, password: str) -> int:
     """Add a new administrator without changing an existing account's password."""
+    if not valid_identity(tenant_id):
+        raise DomainError("Invalid tenant identifier")
     normalized = username(login)
     encoded = hash_password(password)
     with engine.begin() as connection:
