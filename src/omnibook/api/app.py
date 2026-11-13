@@ -126,6 +126,7 @@ def create_app(settings: Settings | None = None, *, engine: Engine | None = None
         with engine.connect() as connection:
             validate_runtime_connection(connection)
             connection.execute(text('SELECT 1 FROM omnibook."Roles" LIMIT 1'))
+            connection.execute(text('SELECT 1 FROM omnibook."AuthSessions" LIMIT 0'))
         return {"status": "ready"}
 
     router = APIRouter(prefix="/v1")

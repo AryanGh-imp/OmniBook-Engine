@@ -345,6 +345,42 @@ def test_operator_password_recovery_revokes_sessions(client, db):
     login(client, db, password="RecoveryPassword123")
 
 
+def test_operator_recovery_cli_uses_owner_connection_and_revokes_sessions(
+    client, db, monkeypatch, capsys
+):
+    from omnibook.cli import main
+
+    tokens = login(client, db)
+    monkeypatch.setenv("OMNIBOOK_MIGRATION_URL", db["admin"])
+    monkeypatch.delenv("OMNIBOOK_MIGRATION_URL_FILE", raising=False)
+    monkeypatch.setenv("OMNIBOOK_ALLOW_LOCAL_INSECURE", "1")
+    monkeypatch.setattr("sys.argv", ["omnibook", "reset-password", "--username", "admin_demo"])
+    monkeypatch.setattr("getpass.getpass", lambda _: "CommandRecovery123")
+    main()
+    output = capsys.readouterr().out
+    assert "all sessions revoked" in output and "CommandRecovery123" not in output
+    assert client.get("/v1/auth/me", headers=bearer(tokens)).status_code == 401
+    login(client, db, password="CommandRecovery123")
+
+
+def test_readiness_rejects_missing_authentication_schema(client, db):
+    # Simulate a deployment still at the pre-session schema without deleting any data.
+    with owner_connection(db) as connection:
+        connection.execute(
+            text('ALTER TABLE omnibook."AuthSessions" RENAME TO "AuthSessionsReadinessProbe"')
+        )
+    try:
+        response = client.get("/health/ready")
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "database_unavailable"
+    finally:
+        with owner_connection(db) as connection:
+            connection.execute(
+                text('ALTER TABLE omnibook."AuthSessionsReadinessProbe" RENAME TO "AuthSessions"')
+            )
+    assert client.get("/health/ready").status_code == 200
+
+
 def test_password_reset_during_login_prevents_stale_session_creation(client, db, monkeypatch):
     import omnibook.auth as authentication
 

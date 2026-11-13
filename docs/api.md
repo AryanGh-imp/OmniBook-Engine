@@ -63,7 +63,7 @@ Database row policies enforce object and tenant access. The API selects resource
 
 | Paths | Operations |
 | --- | --- |
-| `/health/live`, `/health/ready` | Process liveness; schema access and restricted database-role readiness |
+| `/health/live`, `/health/ready` | Process liveness; core/session schema access and restricted database-role readiness |
 | `/v1/auth/token`, `/v1/auth/me` | Login; current authenticated identity |
 | `/v1/auth/refresh` | Rotate refresh and access credentials |
 | `/v1/auth/invitations`, `/v1/auth/invitations/{identifier}` | Administrator-only issue, list and revoke |
