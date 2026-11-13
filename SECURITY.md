@@ -30,3 +30,10 @@ JSON payloads must be objects with string keys, finite numbers and JSON-compatib
 ## Reporting a vulnerability
 
 Use the repository's private vulnerability reporting feature when enabled, or contact its maintainers privately. Do not publish credentials, customer records or an exploit against a live deployment in a public issue.
+
+
+## HTTP trust boundary
+
+The HTTP API accepts bearer tokens with fixed RS256 validation and an explicit verification-key allowlist. It checks active database membership for each tenant transaction and obtains roles from the server. Key material, connection secrets and production origins are externally configured; docs and CORS are disabled by default. See [API security behavior](docs/api.md#authentication-and-authorization).
+
+Explicit DTOs prevent mass assignment and omit password hashes and internal actor identities. Handler-owned transactions commit before HTTP success. JSON bodies, nesting, authentication attempts and password-hash concurrency are bounded. Error responses omit raw validation inputs, SQL and internal exception details. The [container perimeter](docs/deployment.md#runtime-and-perimeter) adds TLS and request limits. Production deployments must plan shared rate limits, key rotation and backups.

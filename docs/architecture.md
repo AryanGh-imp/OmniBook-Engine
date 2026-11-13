@@ -11,9 +11,9 @@ OmniBook is developed as two separate projects and repositories:
 
 OmniBook communicates with Engine through its HTTP API. Engine owns the OpenAPI contract and performs authoritative validation and authorization. UI validation improves the user experience; backend rules remain enforced for every request. Database credentials and database access belong to Engine.
 
-The projects can release independently. Breaking HTTP contract changes require a new API version and a coordinated compatibility window. The API milestone includes HTTPX integration tests in Engine and contract checks in the UI. Frontend framework and repository setup are decided in the OmniBook project.
+The projects can release independently. Breaking HTTP contract changes require a new API version and a coordinated compatibility window. Engine includes HTTPX integration tests; the UI should check its integration against the exported contract. Frontend framework and repository setup are decided in the OmniBook project.
 
-This boundary defines ownership. FastAPI endpoints and the UI are still implementation milestones; the current Engine package contains persistence and domain services.
+Engine supplies the HTTP API, authentication, persistence and domain services. UI implementation remains in its separate repository.
 
 ## Persistence
 
@@ -31,7 +31,7 @@ A resource represents staff or a business calendar. A staff resource has exactly
 
 The services layer validates permissions, configuration, field rules, forms and availability inside a tenant transaction. Booking copies duration, buffer, amount and currency into immutable historical facts. PostgreSQL derives the end and occupied-until timestamps from these facts.
 
-Tenant coordination precedes resource and booking locks. Database checks enforce overlap and calendar rules against relevant rows, including rows hidden from the caller. A booking and its initial log commit atomically. Status changes append the next log; rescheduling links a replacement booking and preserves the original history.
+Tenant coordination precedes resource and booking locks. Database checks enforce overlap and calendar rules against relevant rows, including rows hidden from the caller. A booking and its initial log commit atomically. Status changes append the next log; rescheduling links a replacement booking and preserves the original history. Cancellation and replacement run inside a savepoint, so catching a failed reschedule within the surrounding transaction leaves the original booking and its log intact. Staff resource and provider creation also share a savepoint, preventing a failed profile from leaving an incomplete resource.
 
 Services refresh mapped state after obtaining the tenant write lock so earlier reads cannot supply stale booking prices or configuration. Reschedule authorization uses ownership of the original resource; holding a provider role elsewhere does not change a customer's cancellation authority.
 
@@ -39,10 +39,16 @@ Weekly schedules, breaks and dated exceptions combine into availability. Schedul
 
 `WeeklySchedules.weekday` uses Saturday = 0, Sunday = 1, Monday = 2, Tuesday = 3, Wednesday = 4, Thursday = 5, Friday = 6. Convert a Python date with `(day.weekday() + 2) % 7`.
 
+## Service inputs
+
+Principals require positive PostgreSQL bigint tenant and user identifiers; boolean and fractional values are rejected. Authentication rejects an invalid tenant identifier before querying the database. Invalid username types and password hashes produce controlled validation or authentication failures. Malformed connection URLs raise a generic configuration error without exposing credentials.
+
+Booking requires a timezone-aware `datetime`. Availability requires a `date` without a time and an integer step of 1 through 120 minutes. Updating `Tenants` or `TenantConfig` requires the requested identifier to match the current principal. Membership role changes use `assign_role` and `revoke_role`; generic updates are rejected.
+
 ## Modules
 
 - `auth`: username normalization, password hashing and membership-aware authentication.
-- `db.models`: SQLAlchemy mappings and physical constraints represented in metadata.
+- `db.models`: topic-based SQLAlchemy mappings with one shared registry and metadata.
 - `db.session`: verified tenant transactions and write coordination.
 - `domain`: field, amount and form validation.
 - `services`: booking, status, calendar and record operations.
@@ -50,3 +56,27 @@ Weekly schedules, breaks and dated exceptions combine into availability. Schedul
 - `provisioning` and `cli`: administrative tenant and account setup.
 
 The initial schema does not offer an automatic destructive downgrade. Use a reviewed forward migration or restore a verified backup when persistent booking history must be recovered.
+
+## Model organization
+
+`omnibook.db.models` exports all 23 mapped classes and `Base`. Existing imports such as `from omnibook.db import models as m` remain supported. Importing the package, including a direct import of `models.base`, registers every table before Alembic or a session uses the metadata.
+
+| Module | Mappings |
+| --- | --- |
+| `tenancy` | Tenants, TenantConfig |
+| `identity` | Users, Roles, TenantMemberships, MembershipRoles |
+| `catalog` | ServiceCategories, Services, BookingResources, ResourceServices |
+| `customers` | Customers, CustomerPhones, CustomerAddresses |
+| `providers` | Providers, ProviderPhones |
+| `forms` | FormDefinitions, FormSchemas, FieldPolicies |
+| `calendar` | WeeklySchedules, ScheduleBreaks, ScheduleExceptions |
+| `appointments` | Appointments, AppointmentLogs |
+
+`base.py` defines the shared SQLAlchemy registry. `_shared.py` provides the existing sequence-backed primary keys, composite tenant keys and deferred restrictive foreign keys. Business checks, relationships and query indexes remain beside their respective mappings. Cross-module relationship targets use registry names; imports needed only for type checking stay under `TYPE_CHECKING` to avoid runtime import cycles.
+
+
+## HTTP and service modules
+
+`api/` separates settings, token validation, request boundaries, explicit topic DTOs and route groups. Fixed CRUD route registration shares transaction and response handling without accepting resource classes from clients. Booking, identity and role routes use dedicated commands. Every handler finishes its transaction before returning success.
+
+`services/` groups record operations, bookings, role commands and availability, with explicit public exports. Shared record access validates positive bigint IDs and applies tenant context. Availability builds valid civil-time candidates, excludes DST gaps and ambiguous folds, and performs one batched PostgreSQL query through the owner-controlled availability function. Database policies and constraints remain the final authority.

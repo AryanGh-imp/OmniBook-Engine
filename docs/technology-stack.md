@@ -16,14 +16,14 @@ These selections apply to **OmniBook Engine**, the backend repository. The user 
 
 ## Implementation status
 
-The current package implements SQLAlchemy persistence, Alembic migrations, the booking domain, Argon2id password hashing and database-backed RBAC. Hatchling builds the package; Ruff and Pytest support verification. The development extra includes mypy and HTTPX. uv is the selected development workflow.
+The current package implements SQLAlchemy persistence, Alembic migrations, booking services, Argon2id password hashing, database RBAC, FastAPI routes, Pydantic DTOs, RS256 access-token issuance/verification and HTTPX integration tests. uv provides the committed dependency lock; Hatchling builds the package. Ruff and mypy verify the source.
 
-FastAPI endpoints, Pydantic request/response models, JWT token issuance and verification, HTTPX endpoint tests, container definitions, GitHub Actions workflows and Nginx configuration belong to the API and deployment implementation milestones. Their selection does not imply that these features are already available in this package.
+Docker/Compose definitions, PostgreSQL TLS setup, Nginx configuration and a GitHub Actions verification workflow are provided. An isolated deployment checker exercises the image build, migrations, HTTPS booking workflow and backup restoration. These tools do not imply that a release has been published, remote CI has run or a production environment has been deployed. See [API](api.md) and [deployment](deployment.md) for configuration and scope. Registration, password recovery and refresh tokens require separate product policies.
 
 SQLAlchemy uses psycopg 3 as its PostgreSQL driver. Direct driver APIs are not part of the application architecture. Database-native constraints, policies and functions remain versioned Alembic assets.
 
 ## Security integration
 
-The API must validate JWT signature, an explicit algorithm allowlist, expiry, issuer and audience before establishing a principal. Role and tenant authorization remains server-controlled and must reflect active membership. JWT is a token format; it does not replace RBAC or the database trust boundary. Key storage, rotation and token invalidation must be designed when implementing the API.
+The API validates JWT signature, an explicit RS256 algorithm, required claims, expiry, issuer and audience before establishing a principal. Role and tenant authorization remains server-controlled and must reflect active membership. JWT is a token format; it does not replace RBAC or the database trust boundary. Keys remain in external files; the configured keyring supports verification-key rotation, and active membership is checked for each operation.
 
-Nginx will proxy requests to FastAPI; the database and migration credentials must remain private to their respective services. Deployment configuration must use external secrets rather than committed credentials.
+Nginx proxies requests to FastAPI; the database and migration credentials must remain private to their respective services. Deployment configuration must use external secrets rather than committed credentials.

@@ -4,14 +4,14 @@ A configurable booking engine for PostgreSQL, implemented with SQLAlchemy 2.0. I
 
 This repository develops **OmniBook Engine**, the backend. **OmniBook** is the separate UI project and communicates with Engine through its HTTP API. See [project boundaries](docs/architecture.md#project-boundaries) for ownership and API compatibility.
 
-The current package provides the persistence and domain layer. The backend will use FastAPI and Pydantic, with JWT authentication and RBAC. Docker, Docker Compose, GitHub Actions and Nginx are selected for deployment. See the authoritative [technology stack](docs/technology-stack.md) for responsibilities and implementation status.
+The package includes persistence and domain services, a FastAPI/Pydantic HTTP API, short-lived RS256 JWT authentication and database-backed RBAC. Docker Compose, Nginx TLS configuration and GitHub Actions checks are supplied. See the authoritative [technology stack](docs/technology-stack.md) for responsibilities and implementation status.
 
 ## Requirements and installation
 
 Use Python 3.12 or later, PostgreSQL 17, and uv 0.13.4 or later.
 
 ```sh
-uv sync --extra dev
+uv sync --frozen --extra dev
 ```
 
 Install uv before running the development commands. The build backend is **Hatchling**. SQLAlchemy manages Python database access; psycopg 3 is its PostgreSQL driver. Application code does not open driver connections directly.
@@ -34,6 +34,12 @@ uv run omnibook create-admin --tenant-id 1 --username additional_admin
 ```
 
 Provisioning commands prompt for application passwords. Database credentials come from the environment rather than command arguments. New tenants start with optional modules disabled; configure modules, resources, services and schedules through the domain API before booking.
+
+## HTTP API and containers
+
+See [HTTP API](docs/api.md) for routes, request contracts, signing keys and runtime settings, and [deployment](docs/deployment.md) for isolated containers and external secrets. The [OpenAPI contract](docs/openapi.json) describes the UI integration boundary.
+
+`scripts/check_deployment.py` builds a disposable Compose project and verifies HTTPS, the booking lifecycle, restricted database access and backup restoration. See [deployment verification](docs/deployment.md#repeatable-deployment-verification) for prerequisites and private output handling.
 
 ## Python integration
 
