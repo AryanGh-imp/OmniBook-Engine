@@ -78,3 +78,7 @@ The committed `uv.lock` must match `pyproject.toml`; use `uv lock` after intenti
 
 
 Sequence-backed defaults use `compare_server_defaults` when configuring Alembic autogeneration. It compares sequence identities without calling `nextval`, detects changed allocators and prevents metadata inspection from advancing record IDs. Keep the callback enabled when configuring custom migration contexts.
+
+## Release preparation
+
+Follow the [release and upgrade guide](release.md) before proposing a release. It covers migration notes, backup and restore, recovery, Docker upgrades and the publication checklist. Do not create tags, registry releases or external deployments without explicit owner approval.
