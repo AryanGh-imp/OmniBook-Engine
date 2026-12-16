@@ -9,6 +9,22 @@ description = "A configurable, tenant-aware booking engine built with SQLAlchemy
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
+authors = [{ name = "Aryan Ghasemi" }]
+maintainers = [{ name = "Aryan Ghasemi" }]
+keywords = ["appointments", "booking", "multi-tenant", "postgresql", "fastapi"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Natural Language :: English",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business :: Scheduling",
+]
 requires-python = ">=3.12"
 dependencies = [
     "SQLAlchemy>=2.0.44,<2.1",
@@ -38,7 +54,7 @@ omnibook = "omnibook.cli:main"
 packages = ["src/omnibook"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/docs", "/scripts", "/README.md", "/LICENSE", "/CHANGELOG.md", "/SECURITY.md", "/CONTRIBUTING.md", "/pyproject.toml", "/requirements.txt", "/alembic.ini", "/.env.example", "/.gitignore", "/.gitattributes", "/uv.lock", "/mise.toml", "/.python-version", "/Dockerfile", "/.dockerignore", "/compose.yaml", "/deploy", "/.github/workflows"]
+include = ["/src", "/tests", "/docs", "/scripts", "/README.md", "/LICENSE", "/CHANGELOG.md", "/SECURITY.md", "/CONTRIBUTING.md", "/CODE_OF_CONDUCT.md", "/pyproject.toml", "/requirements.txt", "/alembic.ini", "/.env.example", "/.editorconfig", "/.gitignore", "/.gitattributes", "/uv.lock", "/mise.toml", "/.python-version", "/Dockerfile", "/.dockerignore", "/compose.yaml", "/deploy", "/.github/workflows", "/.github/ISSUE_TEMPLATE", "/.github/PULL_REQUEST_TEMPLATE.md", "/.github/dependabot.yml"]
 
 [tool.ruff]
 target-version = "py312"

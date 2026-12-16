@@ -2,10 +2,24 @@
 .env
 .env.*
 !.env.example
+.local/
 .venv/
 venv/
 .idea/
 .vscode/
+.mise.local.toml
+.DS_Store
+Thumbs.db
+
+# Keys, certificates and database dumps
+*.pem
+*.key
+*.crt
+*.der
+*.p12
+*.pfx
+*.dump
+*.sql.gz
 
 # Python, tooling and build outputs
 __pycache__/
