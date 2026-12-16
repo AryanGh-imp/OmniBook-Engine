@@ -98,10 +98,9 @@ class CustomerPhoneCreate(DTO):
 
 
 class CustomerPhonePatch(PatchDTO):
-    customer_id: Identifier | None = None
     phone_number: Text | None = None
     label: Text | None = None
-    nonnullable = frozenset(["customer_id", "phone_number"])
+    nonnullable = frozenset(["phone_number"])
 
 
 class CustomerPhoneView(DTO):
@@ -121,13 +120,11 @@ class CustomerAddressCreate(DTO):
 
 
 class CustomerAddressPatch(PatchDTO):
-    customer_id: Identifier | None = None
     province: Text | None = None
     city: Text | None = None
     street: Text | None = None
     building_number: Text | None = None
     postal_code: Text | None = None
-    nonnullable = frozenset(["customer_id"])
 
 
 class CustomerAddressView(DTO):
@@ -147,10 +144,9 @@ class ProviderPhoneCreate(DTO):
 
 
 class ProviderPhonePatch(PatchDTO):
-    provider_id: Identifier | None = None
     phone_number: Text | None = None
     label: Text | None = None
-    nonnullable = frozenset(["provider_id", "phone_number"])
+    nonnullable = frozenset(["phone_number"])
 
 
 class ProviderPhoneView(DTO):

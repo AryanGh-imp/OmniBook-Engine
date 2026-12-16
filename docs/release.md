@@ -8,7 +8,7 @@ package on a registry or a production deployment requires explicit owner approva
 | Item | Value |
 | --- | --- |
 | Package and API version | `0.1.0` |
-| Migration head | `0004` |
+| Migration head | `0005` |
 | Supported Python | 3.12 and 3.13 |
 | Database | PostgreSQL 17 |
 | License | MIT |
@@ -26,7 +26,7 @@ invitations.
 
 The release candidate includes:
 
-- SQLAlchemy 2.0 models and Alembic migrations `0001` through `0004`.
+- SQLAlchemy 2.0 models and Alembic migrations `0001` through `0005`.
 - FastAPI/Pydantic HTTP API under `/v1`.
 - Persistent, revocable sessions with refresh rotation and replay detection.
 - Invitation-only account onboarding and operator password recovery.
@@ -46,6 +46,7 @@ downgrade is intentionally unsupported.
 | `0002` | Invitations, persistent sessions and consumed refresh tokens; existing clients must log in again because earlier access tokens have no session record |
 | `0003` | Invitation-only membership creation, administrator-only profile links, permanent session revocation on deactivation and the provider booking projection |
 | `0004` | Runtime tenant access also requires the business itself to be active |
+| `0005` | Deferred invariant checks validate changed rows and indexed lookups instead of scanning all tenant history on every write |
 
 Upgrade from an older deployment:
 
@@ -60,7 +61,9 @@ Upgrade from an older deployment:
 Revision `0002` invalidates stateless tokens issued before the upgrade. Revision `0003` revokes
 sessions already associated with inactive identities or businesses. Revision `0004` makes an
 inactive business unusable through a runtime transaction even if an old principal is still in
-memory. Reactivation requires a fresh login; it does not restore revoked credentials.
+memory. Reactivation requires a fresh login; it does not restore revoked credentials. Revision
+`0005` preserves every invariant while replacing the deferred full-tenant scan with row-scoped,
+index-backed checks and two query indexes; it does not rewrite existing data.
 
 ## Backup and restore
 
@@ -113,6 +116,68 @@ curl --cacert "$OMNIBOOK_SECRETS_DIR/ca_cert" https://localhost:8443/health/read
 
 The development secret generator creates disposable 14-day certificates. Use organization-owned
 TLS certificates, a real secret manager and a tested renewal process for production.
+
+## Docker Hub publication
+
+Publishing an image is a release action and requires the same explicit owner approval as a tag or
+package release. Authenticate to Docker Hub first, then build and push the approved release tags
+(`0.1.0` and `latest`) from the final commit.
+
+Multi-architecture build (Linux amd64 and arm64) using Buildx:
+
+```sh
+export DOCKERHUB_USER=aryangh
+docker buildx build \
+  --platform linux/amd64,linux/arm64 \
+  --tag "$DOCKERHUB_USER/omnibook-engine:0.1.0" \
+  --tag "$DOCKERHUB_USER/omnibook-engine:latest" \
+  --push .
+```
+
+Single-architecture build (for example amd64 only):
+
+```sh
+docker buildx build \
+  --platform linux/amd64 \
+  --tag "$DOCKERHUB_USER/omnibook-engine:0.1.0" \
+  --tag "$DOCKERHUB_USER/omnibook-engine:latest" \
+  --push .
+```
+
+Alternatively, use the classic builder and push the tags separately:
+
+```sh
+docker build \
+  --tag "$DOCKERHUB_USER/omnibook-engine:0.1.0" \
+  --tag "$DOCKERHUB_USER/omnibook-engine:latest" .
+docker push "$DOCKERHUB_USER/omnibook-engine:0.1.0"
+docker push "$DOCKERHUB_USER/omnibook-engine:latest"
+```
+
+After publication, verify the image digest and run the published image without rebuilding. Generate
+disposable local secrets first; the generated `.env` supplies the required Compose variables:
+
+```sh
+uv run --frozen python scripts/create_development_secrets.py ../omnibook-secrets
+export OMNIBOOK_IMAGE="$DOCKERHUB_USER/omnibook-engine:0.1.0"
+docker compose --env-file ../omnibook-secrets/.env pull api migrate
+docker compose --env-file ../omnibook-secrets/.env up -d --no-build --wait
+```
+
+PowerShell equivalent:
+
+```powershell
+$env:DOCKERHUB_USER = 'aryangh'
+uv run --frozen python scripts/create_development_secrets.py ..\omnibook-secrets
+$env:OMNIBOOK_IMAGE = "$env:DOCKERHUB_USER/omnibook-engine:0.1.0"
+docker compose --env-file ..\omnibook-secrets\.env pull api migrate
+docker compose --env-file ..\omnibook-secrets\.env up -d --no-build --wait
+```
+
+The generated `.env` enables `/docs` for disposable local development. Keep docs disabled for
+production deployments and replace the generated certificates and credentials with managed
+production values. Use the pinned `0.1.0` tag for reproducible deployments; `latest` is a
+convenience tag and must point to the same approved digest.
 
 ## Breaking and compatibility notes
 

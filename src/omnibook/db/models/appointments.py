@@ -266,6 +266,11 @@ Index(
     postgresql_where=text("status IN ('PENDING','CONFIRMED')"),
 )
 Index(
+    "ix_appointment_tenant_time",
+    Appointments.tenant_id,
+    Appointments.start_at,
+)
+Index(
     "ix_logs_time",
     AppointmentLogs.tenant_id,
     AppointmentLogs.appointment_id,

@@ -7,6 +7,7 @@ script runs in the proxy's network namespace with only the CA secret mounted.
 import json
 import ssl
 import sys
+import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -210,6 +211,34 @@ def verify(credentials: dict) -> dict[str, int]:
     )
     authorization["Authorization"] = "Bearer " + changed["access_token"]
     request("changed_password_identity", "/v1/auth/me")
+    direct = build_opener(ProxyHandler({}))
+
+    def direct_refresh(forwarded_for: str) -> int:
+        token = (uuid.uuid4().hex + uuid.uuid4().hex)[:51]
+        message = Request(
+            "http://api:8000/v1/auth/refresh",
+            data=json.dumps({"refresh_token": token}).encode(),
+            method="POST",
+            headers={
+                "Host": "localhost",
+                "Content-Type": "application/json",
+                "X-Forwarded-For": forwarded_for,
+            },
+        )
+        try:
+            with direct.open(message, timeout=20) as response:
+                return response.status
+        except HTTPError as error:
+            with error:
+                return error.code
+
+    if [direct_refresh("203.0.113.50") for _ in range(30)] != [401] * 30:
+        raise RuntimeError("Trusted proxy peer quota did not count thirty attempts")
+    if direct_refresh("203.0.113.50") != 429:
+        raise RuntimeError("Trusted proxy peer quota did not exhaust")
+    if direct_refresh("203.0.113.51") != 401:
+        raise RuntimeError("Trusted proxy peers shared one authentication quota")
+    checks["trusted_proxy_peer_isolation"] = 401
     return checks
 
 

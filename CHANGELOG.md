@@ -2,8 +2,18 @@
 
 ## Unreleased
 
+### Changed
+
+- Scope deferred invariant checks to changed rows and indexed lookups (migration `0005`), preserving overlap, history, calendar, policy and membership constraints without full-tenant scans on writes.
+- Refresh the container base image digest and apply available OS package fixes during the image build, without changing the runtime user or container settings.
+- Add scoped-invariant regression tests and a 10,000-appointment booking/reschedule latency check.
+
 ### Fixed
 
+- Forward the real client address from Nginx and restrict Uvicorn proxy-header trust to the fixed internal proxy address, giving each client an independent authentication rate budget and ignoring forged headers from untrusted senders.
+- Reject customer/provider contact ownership reassignment in PATCH and service updates, and validate both previous and new owners in the deferred SQL invariant.
+- Re-enable test triggers in `finally` during large-tenant seeding so failed tests cannot leave the schema without triggers.
+- Create local JWT key directories with private permissions and write key files atomically with explicit private/public modes.
 - Require invitation acceptance for membership creation, preserve account ownership, and enforce administrator permission for profile account-link changes.
 - Revoke sessions permanently on business, membership or account deactivation, including inactive records during migration `0003`.
 - Apply bounded standard-field validation before profile changes and provider bookings; roll back rejected contact and address commands locally.
@@ -26,4 +36,11 @@
 - Pin the local mise Python and uv toolchain and preserve the selected Python version in the CI matrix.
 - Add `.editorconfig`, Dependabot configuration and a non-overwriting local JWT key generator.
 
-Migration `0003` and `0004` are forward-only. The legacy membership POST remains available as a deprecated operation returning 422 with an invitation requirement. Package version remains `0.1.0`.
+Migration `0003`, `0004` and `0005` are forward-only. The legacy membership POST remains available as a deprecated operation returning 422 with an invitation requirement. Package version remains `0.1.0`.
+
+## 0.2.0 (planned)
+
+### Medium
+
+- Bound PostgreSQL regular-expression and JSON evaluation work for configurable fields and form validation so complex patterns or documents cannot consume unbounded database CPU.
+- Use `CREATE INDEX CONCURRENTLY` in future migrations that add indexes to large tables, so upgrades avoid holding long write-blocking locks.

@@ -13,6 +13,7 @@ from ...db import models as m
 from ...db.session import transaction
 from ..dependencies import Verified, require_admin
 from ..invitations import accept_invitation, issue_invitation
+from ..limits import client_peer
 from ..schemas.auth import (
     AccessToken,
     Identity,
@@ -32,7 +33,7 @@ router = APIRouter(tags=["authentication"])
 @contextmanager
 def password_capacity(request: Request, tenant: int, account: str):
     limiter = request.app.state.login_limiter
-    limiter.check(tenant, account, request.client.host if request.client else "unknown")
+    limiter.check(tenant, account, client_peer(request))
     if not limiter.hash_slots.acquire(blocking=False):
         raise HTTPException(429, "Authentication capacity reached", headers={"Retry-After": "1"})
     try:

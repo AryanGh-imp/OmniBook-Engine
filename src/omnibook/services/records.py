@@ -144,6 +144,8 @@ def update_record(
         changes["base_price"] = amount(changes["base_price"])
     if cls in CONTACTS:
         owner_key = CONTACTS[cls][1]
+        if owner_key in changes and changes[owner_key] != getattr(record, owner_key):
+            raise DomainError("Contact ownership cannot be reassigned")
         owners = {getattr(record, owner_key), changes.get(owner_key, getattr(record, owner_key))}
         with session.begin_nested():
             for key, value in changes.items():

@@ -33,6 +33,7 @@ def test_packaged_migration_environment():
         "authentication.sql",
         "access_boundaries.sql",
         "active_tenant_boundary.sql",
+        "scoped_invariants.sql",
     }
 
 
@@ -42,7 +43,7 @@ def test_migration_idempotence_and_mapped_schema(engines):
     with owner.connect() as connection:
         assert (
             connection.scalar(text("SELECT version_num FROM omnibook_migrations.alembic_version"))
-            == "0004"
+            == "0005"
         )
         deployed = inspect(connection)
         assert set(deployed.get_table_names(schema="omnibook")) == {

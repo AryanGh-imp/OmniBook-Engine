@@ -159,7 +159,8 @@ tokens are checked against current session state on every protected request. Pas
 operator recovery revoke all of the account's business sessions. Migration `0002` introduces this
 persistent state: access tokens issued before the upgrade cannot authenticate without a matching
 session, so existing clients must log in again. Migration `0004` also requires the business to be
-active for runtime tenant access.
+active for runtime tenant access. Migration `0005` preserves the same deferred invariants while
+validating only the rows changed by a transaction and indexed lookups.
 
 ## Credential and secret handling
 

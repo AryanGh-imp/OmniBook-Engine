@@ -2,6 +2,7 @@
 
 import argparse
 import ipaddress
+import os
 import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -94,7 +95,23 @@ def generate(directory: Path) -> None:
         # The private parent directory protects host access. Individual Docker secret
         # mounts must be readable by each container's unprivileged account.
         path.chmod(0o444)
-    print("Created disposable secrets and 14-day certificates. Keep this directory private.")
+    env_path = directory / ".env"
+    env_path.write_text(
+        "# Generated disposable development configuration. Keep this directory private.\n"
+        f'OMNIBOOK_SECRET_FILES="{directory.as_posix()}"\n'
+        "OMNIBOOK_JWT_ISSUER=https://localhost\n"
+        "OMNIBOOK_JWT_AUDIENCE=omnibook-engine\n"
+        'OMNIBOOK_ALLOWED_HOSTS=["localhost"]\n'
+        "OMNIBOOK_CORS_ORIGINS=[]\n"
+        "OMNIBOOK_ENABLE_DOCS=1\n"
+        "OMNIBOOK_BIND_ADDRESS=127.0.0.1\n"
+        "OMNIBOOK_HTTPS_PORT=8443\n",
+        encoding="utf8",
+        newline="\n",
+    )
+    if os.name != "nt":
+        env_path.chmod(0o600)
+    print("Created disposable secrets, .env and 14-day certificates. Keep this directory private.")
 
 
 if __name__ == "__main__":

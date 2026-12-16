@@ -4,9 +4,15 @@ import hashlib
 import threading
 import time
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from ..auth import username
+
+
+def client_peer(request: Request) -> str:
+    """Return the peer address resolved by the trusted proxy configuration."""
+    client = request.client
+    return client.host if client else "unknown"
 
 
 class LoginLimiter:

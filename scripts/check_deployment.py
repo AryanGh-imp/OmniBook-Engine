@@ -68,8 +68,10 @@ finally:
 """
 
 RUNTIME_CHECK = """
-import json, os
+import json, os, uuid
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import ProxyHandler, Request, build_opener
 from sqlalchemy import text
 from omnibook.db.session import make_engine, validate_runtime_connection
 engine = make_engine(Path('/run/secrets/omnibook_database_url').read_text().strip())
@@ -82,8 +84,28 @@ try:
         assert tls.ssl and tls.version in ('TLSv1.2', 'TLSv1.3')
     assert os.getuid() == 10001
     assert not Path('/run/secrets/migration_url').exists()
+    direct = build_opener(ProxyHandler({}))
+    statuses = []
+    for index in range(40):
+        token = (uuid.uuid4().hex + uuid.uuid4().hex)[:51]
+        message = Request(
+            'http://127.0.0.1:8000/v1/auth/refresh',
+            data=json.dumps({'refresh_token': token}).encode(),
+            method='POST',
+            headers={'Host': 'localhost', 'Content-Type': 'application/json',
+                     'X-Forwarded-For': f'198.51.100.{index + 1}'},
+        )
+        try:
+            with direct.open(message, timeout=10) as response:
+                statuses.append(response.status)
+        except HTTPError as error:
+            with error:
+                statuses.append(error.code)
+    assert set(statuses) <= {401, 429}
+    assert 429 in statuses, 'Untrusted forwarded header was trusted'
     print(json.dumps({'uid': os.getuid(), 'database_tls': tls.version,
-                      'restricted_runtime': True, 'migration_secret_absent': True}))
+                      'restricted_runtime': True, 'migration_secret_absent': True,
+                      'untrusted_proxy_header_rejected': True}))
 finally:
     engine.dispose()
 """
@@ -159,15 +181,12 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
     root = Path(__file__).resolve().parents[1]
     directory.mkdir(mode=0o700, parents=False, exist_ok=False)
     generate(directory / "secrets")
+    env_file = directory / "secrets" / ".env"
+    assert env_file.is_file()
     project = "omnibook-check-" + uuid.uuid4().hex[:12]
     image = "omnibook-engine:" + project
     environment = {
-        **os.environ,
-        "OMNIBOOK_SECRET_FILES": str(directory / "secrets"),
-        "OMNIBOOK_JWT_ISSUER": "deployment-verification",
-        "OMNIBOOK_JWT_AUDIENCE": "omnibook-api",
-        "OMNIBOOK_ALLOWED_HOSTS": '["localhost"]',
-        "OMNIBOOK_CORS_ORIGINS": "[]",
+        key: value for key, value in os.environ.items() if not key.startswith("OMNIBOOK_")
     }
     override = directory / "override.yaml"
     ports = (
@@ -187,6 +206,8 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
     docker = ["docker"] + (["--context", context] if context else [])
     compose = docker + [
         "compose",
+        "--env-file",
+        str(env_file),
         "--project-name",
         project,
         "-f",
@@ -202,6 +223,7 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
                 "docker_context": context,
                 "repository": str(root),
                 "override": str(override),
+                "env_file": str(env_file),
                 "https_port": https_port,
             },
             indent=2,

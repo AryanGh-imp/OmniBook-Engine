@@ -27,7 +27,7 @@ services:
 
   migrate:
     build: .
-    image: omnibook-engine:local
+    image: ${OMNIBOOK_IMAGE:-omnibook-engine:local}
     command: [omnibook, migrate]
     environment:
       OMNIBOOK_MIGRATION_URL_FILE: /run/secrets/migration_url
@@ -42,8 +42,9 @@ services:
 
   api:
     build: .
-    image: omnibook-engine:local
+    image: ${OMNIBOOK_IMAGE:-omnibook-engine:local}
     environment:
+      FORWARDED_ALLOW_IPS: 10.213.250.10
       OMNIBOOK_SECRETS_DIR: /run/secrets
       OMNIBOOK_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private
       OMNIBOOK_JWT_PUBLIC_KEY_FILES: '{"active":"/run/secrets/jwt_public"}'
@@ -52,6 +53,7 @@ services:
       OMNIBOOK_JWT_AUDIENCE: ${OMNIBOOK_JWT_AUDIENCE:?Set the access token audience}
       OMNIBOOK_ALLOWED_HOSTS: ${OMNIBOOK_ALLOWED_HOSTS:?Set an explicit JSON host allowlist}
       OMNIBOOK_CORS_ORIGINS: ${OMNIBOOK_CORS_ORIGINS:-[]}
+      OMNIBOOK_ENABLE_DOCS: ${OMNIBOOK_ENABLE_DOCS:-0}
       OMNIBOOK_ACCESS_TOKEN_SECONDS: ${OMNIBOOK_ACCESS_TOKEN_SECONDS:-600}
       OMNIBOOK_SESSION_SECONDS: ${OMNIBOOK_SESSION_SECONDS:-604800}
       OMNIBOOK_INVITATION_SECONDS: ${OMNIBOOK_INVITATION_SECONDS:-86400}
@@ -90,7 +92,9 @@ services:
     secrets: [proxy_cert, proxy_key]
     depends_on:
       api: {condition: service_healthy}
-    networks: [gateway]
+    networks:
+      gateway:
+        ipv4_address: 10.213.250.10
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -105,6 +109,9 @@ networks:
   database:
     internal: true
   gateway:
+    ipam:
+      config:
+        - subnet: 10.213.250.0/24
 secrets:
   db_password:
     file: ${OMNIBOOK_SECRET_FILES:?Set the directory containing external secret files}/db_password

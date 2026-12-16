@@ -154,3 +154,8 @@ Index(
     ScheduleExceptions.resource_id,
     ScheduleExceptions.start_at,
 )
+Index(
+    "ix_schedulebreaks_schedule",
+    ScheduleBreaks.tenant_id,
+    ScheduleBreaks.schedule_id,
+)

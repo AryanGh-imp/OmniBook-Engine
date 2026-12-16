@@ -16444,19 +16444,6 @@
       },
       "CustomerAddressPatch": {
         "properties": {
-          "customer_id": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMaximum": 9.223372036854776e+18,
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Customer Id"
-          },
           "province": {
             "anyOf": [
               {
@@ -16895,19 +16882,6 @@
       },
       "CustomerPhonePatch": {
         "properties": {
-          "customer_id": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMaximum": 9.223372036854776e+18,
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Customer Id"
-          },
           "phone_number": {
             "anyOf": [
               {
@@ -18572,19 +18546,6 @@
       },
       "ProviderPhonePatch": {
         "properties": {
-          "provider_id": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMaximum": 9.223372036854776e+18,
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Provider Id"
-          },
           "phone_number": {
             "anyOf": [
               {

@@ -5,12 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "omnibook-engine"
 version = "0.1.0"
-description = "A configurable, tenant-aware booking engine built with SQLAlchemy and PostgreSQL."
+description = "A flexible, multi-tenant booking engine built for all kinds of service businesses."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Aryan Ghasemi" }]
-maintainers = [{ name = "Aryan Ghasemi" }]
+authors = [{ name = "Aryan Ghasemi", email = "aryan.ghasemi.imp@gmail.com" }]
+maintainers = [{ name = "Aryan Ghasemi", email = "aryan.ghasemi.imp@gmail.com" }]
 keywords = ["appointments", "booking", "multi-tenant", "postgresql", "fastapi"]
 classifiers = [
     "Development Status :: 4 - Beta",

@@ -1,10 +1,7 @@
 # Documentation assets
 
-The README reserves two optional images:
+- `logo.png` — project logo, displayed at the top of `README.md` through a relative `<img>` element.
+- `overview.png` — optional screenshot or architecture overview; not provided yet.
 
-- `logo.png` — project logo, displayed at the top of the README.
-- `overview.png` — a screenshot or architecture overview of OmniBook Engine.
-
-The repository intentionally does not contain generated or placeholder artwork. Add the real
-images here and update the two HTML comments in `README.md` to `<img>` elements. Until then, the
-README remains readable without broken image links.
+Add `overview.png` together with a matching `<img>` element in `README.md` when a real overview
+image is available. Do not commit generated or placeholder artwork.

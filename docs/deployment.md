@@ -16,7 +16,7 @@ The runtime login is `omnibook_runtime_login` and receives only `omnibook_app`. 
 
 Compose file-backed secrets are individual read-only mounts. Ensure the files are readable by their designated container accounts while restricting host directory access. File-backed Compose secrets do not provide an encrypted secret manager. Use your deployment platform's secret storage for production and keep all real credentials outside the repository.
 
-Set the nonsecret values `OMNIBOOK_JWT_ISSUER`, `OMNIBOOK_JWT_AUDIENCE` and `OMNIBOOK_ALLOWED_HOSTS` (JSON list). Set `OMNIBOOK_CORS_ORIGINS` only for known UI origins. Compose also passes `OMNIBOOK_ACCESS_TOKEN_SECONDS`, `OMNIBOOK_SESSION_SECONDS` and `OMNIBOOK_INVITATION_SECONDS`, with the defaults documented in the API settings. The default bind is loopback port 8443; explicitly set `OMNIBOOK_BIND_ADDRESS` and `OMNIBOOK_HTTPS_PORT` when planning external ingress.
+Set the nonsecret values `OMNIBOOK_JWT_ISSUER`, `OMNIBOOK_JWT_AUDIENCE` and `OMNIBOOK_ALLOWED_HOSTS` (JSON list). Set `OMNIBOOK_CORS_ORIGINS` only for known UI origins. Compose also passes `OMNIBOOK_ACCESS_TOKEN_SECONDS`, `OMNIBOOK_SESSION_SECONDS` and `OMNIBOOK_INVITATION_SECONDS`, with the defaults documented in the API settings. `OMNIBOOK_ENABLE_DOCS` defaults to `0`; enable it only for disposable local development. The default bind is loopback port 8443; explicitly set `OMNIBOOK_BIND_ADDRESS` and `OMNIBOOK_HTTPS_PORT` when planning external ingress. The development secret generator writes these nonsecret values and `OMNIBOOK_SECRET_FILES` into a ready `.env` file next to the generated secret files; pass it with `docker compose --env-file <private-directory>/.env ...` instead of exporting variables manually.
 
 ```sh
 docker compose config --quiet
@@ -28,21 +28,25 @@ The database initializes restricted group and login roles only on a new volume. 
 
 ## Disposable local development
 
-Choose a new directory under an existing private parent, outside version control:
+Choose a new directory under an existing private parent, outside version control, and set
+`PRIVATE_DIRECTORY` to that path:
 
 ```sh
+export PRIVATE_DIRECTORY=../omnibook-secrets
 uv run --frozen python scripts/create_development_secrets.py "$PRIVATE_DIRECTORY"
 ```
 
-This creates separate random credentials and 14-day certificates for `db` and loopback HTTPS, with a disposable CA. The script never overwrites a directory and does not print secrets. The private directory protects host access; files are readable for individual unprivileged container secret mounts. On Windows, restrict the directory ACL. These certificates and credentials are for disposable development only.
+This creates separate random credentials and 14-day certificates for `db` and loopback HTTPS, with a disposable CA, and writes a ready-to-use `.env` file beside them. The script never overwrites a directory and does not print secrets. The private directory protects host access; files are readable for individual unprivileged container secret mounts. On Windows, restrict the directory ACL. These certificates and credentials are for disposable development only.
 
-Use `localhost` in the allowed-host list and connect to `https://localhost:8443`, trusting the generated `ca_cert`. Do not disable certificate verification. Provision the first tenant using the migration service's CLI, which prompts for application passwords:
+The generated `.env` supplies `OMNIBOOK_SECRET_FILES` and the local Compose settings, including `OMNIBOOK_ENABLE_DOCS=1`, so no manual exports are needed. Use `localhost` in the allowed-host list and connect to `https://localhost:8443`, trusting the generated `ca_cert`. Do not disable certificate verification. Provision the first tenant using the migration service's CLI, which prompts for application passwords:
 
 ```sh
-docker compose run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
+docker compose --env-file "$PRIVATE_DIRECTORY/.env" up -d --wait
+docker compose --env-file "$PRIVATE_DIRECTORY/.env" run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
+curl --cacert "$PRIVATE_DIRECTORY/ca_cert" https://localhost:8443/health/ready
 ```
 
-Stop local services with `docker compose stop`. Preserve the database volume when it contains useful data. Maintain verified PostgreSQL backups and test restoration before production deployment.
+With the generated `.env`, the API is at `https://localhost:8443` and Swagger UI is at `https://localhost:8443/docs`. Stop local services with `docker compose --env-file "$PRIVATE_DIRECTORY/.env" stop`; follow logs with `docker compose --env-file "$PRIVATE_DIRECTORY/.env" logs -f api`. Preserve the database volume when it contains useful data. Maintain verified PostgreSQL backups and test restoration before production deployment.
 
 ## Repeatable deployment verification
 
@@ -68,9 +72,9 @@ uv run --frozen python scripts/check_deployment.py "$PRIVATE_PARENT/host-check" 
 
 ## Runtime and perimeter
 
-The API uses a nonroot user, a read-only root filesystem, dropped capabilities, a bounded connection pool, concurrency and process limits, and graceful shutdown. It uses one worker by default. Nginx runs without root, applies TLS, body/header/time limits, IP request/connection limits, and HSTS. Login uses a 5-request/minute IP budget with a burst of 5; refresh, invitation acceptance and password changes share a 10-request/minute IP budget with a burst of 10. Application authentication limits also apply. Access logs are disabled to avoid storing tokens and query data. Nginx does not retry state-changing requests upstream. Forwarded headers are cleared and ignored by the API.
+The API uses a nonroot user, a read-only root filesystem, dropped capabilities, a bounded connection pool, concurrency and process limits, and graceful shutdown. It uses one worker by default. Nginx runs without root, applies TLS, body/header/time limits, IP request/connection limits, and HSTS. Login uses a 5-request/minute IP budget with a burst of 5; refresh, invitation acceptance and password changes share a 10-request/minute IP budget with a burst of 10. Application authentication limits also apply. Access logs are disabled to avoid storing tokens and query data. Nginx does not retry state-changing requests upstream. The proxy and API share a dedicated `gateway` bridge subnet (`10.213.250.0/24`) with the proxy fixed at `10.213.250.10`; Nginx overwrites `X-Forwarded-For` with `$remote_addr` and the API runs Uvicorn with `--proxy-headers` and `FORWARDED_ALLOW_IPS=10.213.250.10` (the image default is `127.0.0.1`), so client-IP rate limits work per real client while direct callers outside that trusted proxy cannot forge the header. If another proxy, load balancer or CDN is placed in front, or the gateway subnet is changed, update both the proxy address and the forwarded-allow-ips value deliberately; do not use wildcard trust and keep the API port unpublished.
 
-Before upgrading an existing deployment, preserve and verify a backup, run the migration service and restart API workers together. Revision `0003` preserves domain data and active sessions, revokes existing sessions tied to inactive identities or businesses, and prevents generic membership creation or account reassignment. Revision `0004` makes an active business part of the runtime tenant check, so an inactive business cannot continue through a service transaction even if a worker still holds an older principal. Review clients that use the deprecated membership POST and migrate them to invitation acceptance. Reactivating an identity requires a fresh login. Revision `0002` preserves domain data but requires clients to log in again because earlier access tokens lack persistent session records. Set `OMNIBOOK_SESSION_SECONDS` and `OMNIBOOK_INVITATION_SECONDS` through API configuration if the defaults do not fit the deployment; see the bounds in [API settings](api.md#running-the-server).
+Before upgrading an existing deployment, preserve and verify a backup, run the migration service and restart API workers together. Revision `0003` preserves domain data and active sessions, revokes existing sessions tied to inactive identities or businesses, and prevents generic membership creation or account reassignment. Revision `0004` makes an active business part of the runtime tenant check, so an inactive business cannot continue through a service transaction even if a worker still holds an older principal. Revision `0005` replaces the deferred full-tenant invariant scan with row-scoped, index-backed checks and adds two query indexes without rewriting existing rows; schedule the migration window according to table size. Review clients that use the deprecated membership POST and migrate them to invitation acceptance. Reactivating an identity requires a fresh login. Revision `0002` preserves domain data but requires clients to log in again because earlier access tokens lack persistent session records. Set `OMNIBOOK_SESSION_SECONDS` and `OMNIBOOK_INVITATION_SECONDS` through API configuration if the defaults do not fit the deployment; see the bounds in [API settings](api.md#running-the-server).
 
 Review worker capacity, aggregate login budgets, distributed throttling, key rotation, monitoring, backup storage, production certificate renewal, UI origins and the deployment domain before exposing the service. The repository does not select those organization-specific policies automatically. See the [release and upgrade guide](release.md) for backup, recovery and publication conditions.
 

@@ -92,7 +92,66 @@ JSON IDs must be positive bigint integers; boolean, floating and string IDs are 
 
 Calendar dates use YYYY-MM-DD and reject datetime strings. Booking and schedule-exception reasons accept at most 2048 characters. Invalid JSON Unicode, duplicate keys and nonfinite numbers are rejected before model validation.
 
-PATCH requests reject protected and unknown fields, empty changes and null values for required fields. Nullable fields can be cleared explicitly. Referenced records and history cannot be deleted in ways that violate native constraints. Appointment history is append-only; use dedicated booking commands.
+PATCH requests reject protected and unknown fields, empty changes and null values for required fields. Nullable fields can be cleared explicitly. Customer phone/address and provider phone rows cannot change their owning profile through PATCH; create a new contact row and delete the old one instead. Referenced records and history cannot be deleted in ways that violate native constraints. Appointment history is append-only; use dedicated booking commands.
+
+## Example requests
+
+All protected routes require `Authorization: Bearer <access_token>`. Replace `<token>` and numeric IDs with values returned by earlier calls. For local Compose, use `https://localhost:8443` and pass `--cacert "$PRIVATE_DIRECTORY/ca_cert"`; the examples below use the local Uvicorn address.
+
+### Authenticate
+
+```sh
+curl -s http://127.0.0.1:8000/v1/auth/token \
+  -H 'Content-Type: application/json' \
+  -d '{"tenant_id":1,"username":"first_admin","password":"<application-password>"}'
+```
+
+The response contains `access_token`, `token_type`, `expires_in` and `refresh_token`. Store the refresh token only in a secure client store; never put credentials in URLs or logs.
+
+### Provision a minimal catalog
+
+```sh
+curl -s http://127.0.0.1:8000/v1/services \
+  -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+  -d '{"title":"Consultation","duration_minutes":30,"buffer_time_minutes":10,"base_price":"50.00","currency":"USD"}'
+
+curl -s http://127.0.0.1:8000/v1/resources \
+  -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+  -d '{"name":"Office Calendar","kind":"BUSINESS_CALENDAR"}'
+
+curl -s http://127.0.0.1:8000/v1/resource-services \
+  -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+  -d '{"resource_id":<resource-id>,"service_id":<service-id>}'
+
+curl -s http://127.0.0.1:8000/v1/customers \
+  -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+  -d '{"membership_code":"DEMO-001"}'
+
+curl -s http://127.0.0.1:8000/v1/weekly-schedules \
+  -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+  -d '{"resource_id":<resource-id>,"weekday":2,"start_time":"09:00:00","end_time":"12:00:00","valid_from":"2035-01-01"}'
+```
+
+Weekday follows the domain calendar: Saturday=0, Sunday=1, Monday=2, Tuesday=3, Wednesday=4, Thursday=5, Friday=6.
+
+### Availability
+
+```sh
+curl -s 'http://127.0.0.1:8000/v1/availability?resource_service_id=<pair-id>&day=2035-01-08&step_minutes=30' \
+  -H "Authorization: Bearer <token>"
+```
+
+Dates use exactly `YYYY-MM-DD`; booking instants use ISO 8601 with an offset.
+
+### Create a booking
+
+```sh
+curl -s http://127.0.0.1:8000/v1/appointments \
+  -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+  -d '{"customer_id":<customer-id>,"resource_service_id":<pair-id>,"start_at":"2035-01-08T10:00:00+00:00"}'
+```
+
+The first status is `PENDING`. Status changes use `POST /v1/appointments/{id}/status`; replacement bookings use `POST /v1/appointments/{id}/reschedule`.
 
 ## Transactions and errors
 
@@ -111,7 +170,7 @@ Handlers own their transaction contexts, validate response DTOs while the sessio
 
 Domain, authentication and request-validation errors use `{error: {code, message}}`; request validation may include field paths and error types. Error responses exclude raw request values, secrets, SQL and internal exception details. Host/protocol and proxy-generated rejections may use the middleware or Nginx response format. Errors and API responses carry `Cache-Control: no-store`.
 
-The per-process authentication limiter bounds account or credential attempts, peer attempts, memory and Argon2 verification concurrency across login, invitation acceptance, renewal and password changes. Behind the supplied proxy, the application sees the proxy as its peer, so its peer budget is aggregate; Nginx independently limits real client IPs. Multiple workers or replicas require a shared production limiter and capacity planning. Uvicorn ignores forwarded headers in the supplied configuration.
+The per-process authentication limiter bounds account or credential attempts, peer attempts, memory and Argon2 verification concurrency across login, invitation acceptance, renewal and password changes. In the supplied container, Nginx overwrites `X-Forwarded-For` with `$remote_addr` and Uvicorn trusts proxy headers only from the proxy's fixed internal gateway address (`10.213.250.10`), so authentication peer limits use the real client address and callers outside that trust boundary cannot spoof it. If another proxy or CDN is placed in front, update the trust configuration deliberately and keep the API port unpublished. Multiple workers or replicas require a shared production limiter and capacity planning.
 
 Regenerate the contract after route or DTO changes:
 
