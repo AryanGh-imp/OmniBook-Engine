@@ -57,6 +57,20 @@ def book(
         raise DomainError("Booking target is inactive")
     fields(session, customer, "CUSTOMER", required_only=True)
     fields(session, service, "SERVICE", required_only=True)
+    if resource.kind == "STAFF":
+        required_values = session.scalar(
+            text("SELECT omnibook.booking_provider_fields(:t,:customer,:pair)"),
+            {"t": principal.tenant_id, "customer": customer.id, "pair": pair.id},
+        )
+        if required_values is None:
+            raise PermissionError("Provider validation requires booking permission")
+        fields(
+            session,
+            m.Providers(tenant_id=principal.tenant_id, id=resource.id),
+            "PROVIDER",
+            required_only=True,
+            resolved_values=required_values,
+        )
     total = service.duration_minutes + service.buffer_time_minutes
     try:
         end = start_at + timedelta(minutes=total)

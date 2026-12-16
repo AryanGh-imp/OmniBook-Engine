@@ -246,7 +246,16 @@ def module_for(scope, key):
     }.get(key)
 
 
-def fields(session, record, scope, *, supplied=None, required_only=False):
+def fields(
+    session,
+    record,
+    scope,
+    *,
+    supplied=None,
+    required_only=False,
+    defer_required=False,
+    resolved_values=None,
+):
     cfg = session.get(m.TenantConfig, record.tenant_id, populate_existing=True)
     policies = {
         p.field_key: p
@@ -263,7 +272,9 @@ def fields(session, record, scope, *, supplied=None, required_only=False):
         rules = p.validation_rules if p else {}
         if required_only and mode != "REQUIRED":
             continue
-        if key == "contact_phone":
+        if resolved_values is not None:
+            value = resolved_values.get(key)
+        elif key == "contact_phone":
             phone_number: InstrumentedAttribute[str]
             phone_tenant: InstrumentedAttribute[int]
             phone_owner: InstrumentedAttribute[int]
@@ -297,7 +308,7 @@ def fields(session, record, scope, *, supplied=None, required_only=False):
         if isinstance(value, date):
             value = value.isoformat()
         present = value is not None and value != [] and value != ""
-        if mode == "REQUIRED" and not present:
+        if mode == "REQUIRED" and not present and not defer_required:
             raise DomainError("A business-required field is missing")
         if not present or (supplied is not None and key not in supplied and not required_only):
             continue
