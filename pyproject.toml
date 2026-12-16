@@ -7,6 +7,8 @@ name = "omnibook-engine"
 version = "0.1.0"
 description = "A configurable, tenant-aware booking engine built with SQLAlchemy and PostgreSQL."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "SQLAlchemy>=2.0.44,<2.1",
@@ -36,7 +38,7 @@ omnibook = "omnibook.cli:main"
 packages = ["src/omnibook"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/docs", "/scripts", "/README.md", "/SECURITY.md", "/CONTRIBUTING.md", "/pyproject.toml", "/requirements.txt", "/alembic.ini", "/.env.example", "/.gitignore", "/.gitattributes", "/uv.lock", "/Dockerfile", "/.dockerignore", "/compose.yaml", "/deploy", "/.github/workflows"]
+include = ["/src", "/tests", "/docs", "/scripts", "/README.md", "/LICENSE", "/CHANGELOG.md", "/SECURITY.md", "/CONTRIBUTING.md", "/pyproject.toml", "/requirements.txt", "/alembic.ini", "/.env.example", "/.gitignore", "/.gitattributes", "/uv.lock", "/mise.toml", "/.python-version", "/Dockerfile", "/.dockerignore", "/compose.yaml", "/deploy", "/.github/workflows"]
 
 [tool.ruff]
 target-version = "py312"

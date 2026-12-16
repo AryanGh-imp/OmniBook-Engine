@@ -20,9 +20,32 @@ uv run mypy src
 
 Without connection URLs, PostgreSQL tests are skipped; a skipped run does not validate database behavior. Unit and packaging tests still run. Do not commit execution reports or connection configuration.
 
+## Mise toolchain
+
+`mise.toml` pins Python 3.12.16 and uv 0.13.4. `.python-version` keeps direct uv commands on the same interpreter. Activate mise in your shell profile using its documented shell setup, then run these commands from the repository root:
+
+```sh
+mise trust mise.toml
+mise install python uv
+mise exec -- uv sync --frozen --extra dev
+mise exec -- uv lock --check
+```
+
+Mise installs the language runtime and uv in its configured data directory. uv creates `.venv` beside `pyproject.toml` and installs the locked runtime and development dependencies there. The project disables uv-managed Python downloads so the interpreter comes from the configured toolchain. The optional mise Python environment directive activates the existing `.venv` and leaves creation to uv.
+
+Run checks with `mise exec -- uv run --frozen ...`, or use `uv run --frozen ...` in a shell with mise activation. The Python 3.12/3.13 CI matrix explicitly sets `UV_PYTHON`, ensuring each job tests its selected interpreter instead of the local `.python-version` pin. Hatchling is an isolated build dependency; it does not need to be installed globally.
+
 ## IDE setup
 
 Select the project environment interpreter (`.venv/Scripts/python.exe` on Windows or `.venv/bin/python` on Unix). Mark `src` as a source root and `tests` as a test source root. Exclude virtual environments, `Project Reports`, `temp docs` and generated caches or build outputs from indexing. Keep interpreter, package requirement and unresolved reference inspections enabled.
+
+In PowerShell, use `mise.exe exec -- uv ...` if a shell function consumes the bare `--` separator. The equivalent quoted function call is `mise exec "--" uv ...`.
+
+On Windows, use PowerShell 7 for a mise-activated terminal. When mise activates the project environment, disable the IDE's separate virtual-environment activation for that project to avoid duplicate startup commands. Paths containing spaces need PowerShell quoting; manual activation from the repository root is:
+
+```powershell
+. '.\.venv\Scripts\Activate.ps1'
+```
 
 Service signatures expose SQLAlchemy engine and session types and preserve the mapped result type for generic record operations. Run the static checks above from the repository root before investigating IDE-specific diagnostics.
 

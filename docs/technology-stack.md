@@ -10,13 +10,13 @@ These selections apply to **OmniBook Engine**, the backend repository. The user 
 | --- | --- | --- |
 | Backend | Python, FastAPI, Pydantic | Application services, HTTP endpoints, request and response validation |
 | Database | PostgreSQL, SQLAlchemy 2.x, Alembic | Persistent storage, ORM and SQLAlchemy statements, versioned schema changes |
-| Development | uv, Hatchling, Ruff, mypy, Pytest, HTTPX | Environment and dependency management, package builds, linting and formatting, static typing, tests, HTTP integration tests |
+| Development | mise, uv, Hatchling, Ruff, mypy, Pytest, HTTPX | Runtime version selection, environment and dependency management, package builds, linting and formatting, static typing, tests, HTTP integration tests |
 | Security | Argon2id, JWT, RBAC | Password hashing, signed access tokens, role-based authorization |
 | Deployment | Docker, Docker Compose, GitHub Actions, Nginx | Container images, service orchestration, automated checks and delivery, reverse proxy |
 
 ## Implementation status
 
-The current package implements SQLAlchemy persistence, Alembic migrations, booking services, Argon2id password hashing, database RBAC, FastAPI routes, Pydantic DTOs, RS256 access-token issuance/verification and HTTPX integration tests. uv provides the committed dependency lock; Hatchling builds the package. Ruff and mypy verify the source.
+The current package implements SQLAlchemy persistence, Alembic migrations, booking services, Argon2id password hashing, database RBAC, FastAPI routes, Pydantic DTOs, RS256 access-token issuance/verification and HTTPX integration tests. mise pins the local Python and uv toolchain; uv provides the committed dependency lock; Hatchling builds the package. Ruff and mypy verify the source.
 
 Docker/Compose definitions, PostgreSQL TLS setup, Nginx configuration and a GitHub Actions verification workflow are provided. An isolated deployment checker exercises the image build, migrations, HTTPS booking workflow and backup restoration. These tools do not imply that a release has been published, remote CI has run or a production environment has been deployed. See [API](api.md) and [deployment](deployment.md) for configuration and scope. Accounts join businesses through administrator-issued invitations. Persistent sessions support rotating refresh tokens, replay detection, logout and global password changes; operator recovery uses a separate owner command.
 

@@ -10,6 +10,18 @@ The package includes persistence and domain services, a FastAPI/Pydantic HTTP AP
 
 Use Python 3.12 or later, PostgreSQL 17, and uv 0.13.4 or later.
 
+Repository development pins Python 3.12.16 and uv 0.13.4 with `mise.toml`. With mise installed, prepare the environment from the repository root:
+
+```sh
+mise trust mise.toml
+mise install python uv
+mise exec -- uv sync --frozen --extra dev
+```
+
+The project activates its `.venv` through mise once the environment exists. `.python-version` also selects the pinned interpreter for direct uv commands. Python libraries stay in the project environment; mise manages Python and uv. See [development setup](docs/development.md#mise-toolchain) for shell and IDE configuration.
+
+For an independently configured Python and uv installation:
+
 ```sh
 uv sync --frozen --extra dev
 ```
@@ -83,3 +95,7 @@ uv build
 Hatchling produces the wheel and source distribution. The wheel includes the domain contract and versioned Alembic migration assets. Integration tests require a dedicated PostgreSQL database; see [development instructions](docs/development.md).
 
 See [architecture](docs/architecture.md), [security](SECURITY.md), and [contributing](CONTRIBUTING.md) for the data model, trust boundary and change workflow.
+
+## License
+
+OmniBook Engine is licensed under the [MIT License](LICENSE).

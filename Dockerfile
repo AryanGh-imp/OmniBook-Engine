@@ -4,7 +4,7 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 UV_NO_PROGRESS=1 UV_PYTHON_DOWNLOADS=never U
 WORKDIR /build
 RUN python -m pip install --no-cache-dir --upgrade pip==26.3
 RUN pip install --no-cache-dir uv==0.13.4
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable --no-cache
 
