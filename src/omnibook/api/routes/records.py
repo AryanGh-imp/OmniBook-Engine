@@ -120,6 +120,7 @@ def record_router(
             status_code=201,
             response_model=view,
             name=path + "_create",
+            deprecated=model is m.TenantMemberships,
         )
     if patch_schema:
         update.__annotations__["payload"] = patch_schema

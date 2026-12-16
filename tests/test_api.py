@@ -472,6 +472,26 @@ def test_availability_forms_resource_and_config(client, db):
     )
 
 
+def test_tenant_config_and_role_routes(client, db):
+    auth = headers(client)
+    tenant = client.get("/v1/tenant", headers=auth)
+    assert tenant.status_code == 200 and tenant.json()["id"] == 1
+    updated = client.patch("/v1/tenant", headers=auth, json={"name": "Renamed Business"})
+    assert updated.status_code == 200 and updated.json()["name"] == "Renamed Business"
+    config = client.get("/v1/config", headers=auth)
+    assert config.status_code == 200 and config.json()["id"] == 1
+    provider = headers(client, user=3)
+    assert (
+        client.post(
+            "/v1/memberships/3/roles", headers=auth, json={"role_code": "RECEPTIONIST"}
+        ).status_code
+        == 204
+    )
+    assert "RECEPTIONIST" in client.get("/v1/auth/me", headers=provider).json()["roles"]
+    assert client.delete("/v1/memberships/3/roles/RECEPTIONIST", headers=auth).status_code == 204
+    assert "RECEPTIONIST" not in client.get("/v1/auth/me", headers=provider).json()["roles"]
+
+
 def test_body_limits_and_invalid_json(client):
     auth = headers(client)
     response = client.post(
@@ -571,4 +591,78 @@ def test_civil_schedule_rejects_timezone(client, db):
             "valid_from": "2035-01-01",
         },
     )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("body", [b'{"name":"\\ud800"}', b'{"name":"\\udfff"}'])
+def test_invalid_unicode_json_is_rejected_before_database_encoding(client, body):
+    response = client.post(
+        "/v1/categories",
+        headers={**headers(client), "Content-Type": "application/json"},
+        content=body,
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_json"
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://example.com:bad",
+        "https://example.com:0",
+        "https://example.com:65536",
+        "https://example.com\n",
+    ],
+)
+def test_cors_origin_rejects_invalid_port_or_whitespace(api_settings, origin):
+    with pytest.raises(ValidationError):
+        Settings(**{**api_settings.model_dump(), "cors_origins": [origin]})
+
+
+def test_date_contract_rejects_midnight_datetime_strings():
+    from omnibook.api.schemas.profiles import CustomerCreate
+
+    with pytest.raises(ValidationError):
+        CustomerCreate(membership_code="DATE-REGRESSION", birth_date="2035-01-01T00:00:00Z")
+
+
+def test_openapi_validation_error_describes_the_actual_error_envelope(client):
+    response = client.post("/v1/categories", headers=headers(client), json={"name": ""})
+    assert response.status_code == 422
+    assert "error" in response.json()
+    operation = client.app.openapi()["paths"]["/v1/categories"]["post"]
+    documented = operation["responses"]["422"]["content"]["application/json"]["schema"]
+    assert documented["$ref"] == "#/components/schemas/ErrorResponse"
+
+
+def test_availability_rejects_datetime_query(client, db):
+    response = client.get(
+        "/v1/availability",
+        headers=headers(client),
+        params={
+            "resource_service_id": 9,
+            "day": "2035-01-01T00:00:00Z",
+        },
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("target", ["booking", "exception"])
+def test_reason_length_matches_database_contract(client, db, target):
+    if target == "booking":
+        response = client.post(
+            "/v1/appointments/20/status",
+            headers=headers(client),
+            json={"new_status": "CONFIRMED", "reason": "x" * 2049},
+        )
+    else:
+        response = client.post(
+            "/v1/schedule-exceptions",
+            headers=headers(client),
+            json={
+                "start_at": (db["start"] + timedelta(days=2)).isoformat(),
+                "end_at": (db["start"] + timedelta(days=2, hours=1)).isoformat(),
+                "reason": "x" * 2049,
+            },
+        )
     assert response.status_code == 422

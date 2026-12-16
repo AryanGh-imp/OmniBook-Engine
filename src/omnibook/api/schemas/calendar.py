@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import Field
 
-from .common import DTO, Clock, Day, Identifier, Instant, LongText, PatchDTO
+from .common import DTO, Clock, Day, Identifier, Instant, PatchDTO, Text
 
 
 class ScheduleCreate(DTO):
@@ -87,14 +87,14 @@ class ScheduleExceptionCreate(DTO):
     resource_id: Identifier | None = None
     start_at: Instant
     end_at: Instant
-    reason: LongText | None = None
+    reason: Text | None = None
 
 
 class ScheduleExceptionPatch(PatchDTO):
     resource_id: Identifier | None = None
     start_at: Instant | None = None
     end_at: Instant | None = None
-    reason: LongText | None = None
+    reason: Text | None = None
     nonnullable = frozenset(["start_at", "end_at"])
 
 
@@ -103,4 +103,4 @@ class ScheduleExceptionView(DTO):
     resource_id: Identifier | None
     start_at: Instant
     end_at: Instant
-    reason: LongText | None
+    reason: Text | None

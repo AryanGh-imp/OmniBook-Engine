@@ -52,7 +52,17 @@ LongText = Annotated[
 ]
 Money = Annotated[Decimal, BeforeValidator(money), Field(ge=0, max_digits=18, decimal_places=2)]
 JsonObject = Annotated[dict[str, Any], BeforeValidator(object_value)]
-Day = Annotated[date, BeforeValidator(iso_value)]
+
+
+def date_value(value: object) -> date:
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    if isinstance(value, str) and len(value) == 10 and value[4] == value[7] == "-":
+        return date.fromisoformat(value)
+    raise ValueError("Calendar date in YYYY-MM-DD format required")
+
+
+Day = Annotated[date, BeforeValidator(date_value)]
 
 
 def civil_clock(value: time) -> time:
@@ -66,6 +76,21 @@ Clock = Annotated[time, BeforeValidator(iso_value), AfterValidator(civil_clock)]
 
 class DTO(BaseModel):
     model_config = ConfigDict(extra="forbid", from_attributes=True, hide_input_in_errors=True)
+
+
+class ErrorDetail(DTO):
+    path: list[str | int]
+    type: str
+
+
+class ErrorBody(DTO):
+    code: str
+    message: str
+    details: list[ErrorDetail] | None = None
+
+
+class ErrorResponse(DTO):
+    error: ErrorBody
 
 
 class PatchDTO(DTO):

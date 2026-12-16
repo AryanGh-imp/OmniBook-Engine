@@ -1,6 +1,5 @@
 """Booking commands commit before an HTTP success response is constructed."""
 
-from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
@@ -19,6 +18,7 @@ from ..schemas.bookings import (
     ResourceCreate,
 )
 from ..schemas.catalog import ResourceView
+from ..schemas.common import Day
 from .records import RecordId, record_router
 
 router = APIRouter(tags=["bookings"])
@@ -87,7 +87,7 @@ def availability(
     request: Request,
     identity: Verified,
     resource_service_id: Annotated[int, Query(gt=0, lt=2**63)],
-    day: date,
+    day: Day,
     step_minutes: Annotated[int, Query(ge=1, le=120)] = 15,
 ) -> list[str]:
     with transaction(request.app.state.engine, identity) as session:

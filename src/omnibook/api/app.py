@@ -19,6 +19,7 @@ from .limits import LoginLimiter
 from .middleware import RequestBoundary
 from .routes import auth, bookings, tenancy
 from .routes.registry import add_record_routes
+from .schemas.common import ErrorResponse
 from .sessions import SessionManager
 from .settings import Settings
 from .tokens import TokenManager
@@ -72,6 +73,10 @@ def create_app(settings: Settings | None = None, *, engine: Engine | None = None
         version="0.1.0",
         lifespan=lifespan,
         debug=False,
+        responses={
+            status: {"model": ErrorResponse}
+            for status in (400, 401, 403, 404, 409, 413, 415, 422, 429, 500, 503)
+        },
         docs_url="/docs" if settings.enable_docs else None,
         redoc_url=None,
         openapi_url="/openapi.json" if settings.enable_docs else None,

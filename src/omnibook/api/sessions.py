@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import check_login
 from ..db import models as m
-from ..db.session import Principal, transaction, validate_runtime_connection
+from ..db.session import Principal, transaction, valid_identity, validate_runtime_connection
 from .schemas.auth import AccessToken
 from .settings import Settings
 from .tokens import TokenManager
@@ -76,6 +76,8 @@ class SessionManager:
         return result
 
     def login(self, tenant_id: int, login: str, password: str) -> AccessToken:
+        if not valid_identity(tenant_id):
+            raise PermissionError("Invalid credentials or membership")
         with authentication_connection(self.engine) as connection:
             identifier, snapshot = check_login(connection, login, password)
             if not connection.scalar(

@@ -39,8 +39,13 @@ def validate_json(body: bytearray) -> None:
         if depth > 64:
             raise ValueError("JSON nesting limit exceeded")
         if isinstance(item, (dict, list)):
+            if isinstance(item, dict):
+                for key in item:
+                    key.encode("utf8")
             children = item.values() if isinstance(item, dict) else item
             pending.extend((child, depth + 1) for child in children)
+        elif isinstance(item, str):
+            item.encode("utf8")
 
 
 class RequestBoundary:

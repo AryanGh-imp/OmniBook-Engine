@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from .common import DTO, Identifier, Instant, JsonObject, LongText, Money
+from .common import DTO, Identifier, Instant, JsonObject, Money, Text
 from .profiles import ProviderCreate
 
 BookingStatus = Literal[
@@ -29,12 +29,12 @@ class BookingReschedule(DTO):
     form_schema_id: Identifier | None = None
     custom_data: JsonObject = Field(default_factory=dict)
     agreed_amount: Money | None = None
-    reason: LongText | None = None
+    reason: Text | None = None
 
 
 class BookingTransition(DTO):
     new_status: BookingStatus
-    reason: LongText | None = None
+    reason: Text | None = None
 
 
 class BookingView(DTO):

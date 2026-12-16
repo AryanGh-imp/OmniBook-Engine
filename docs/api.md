@@ -45,11 +45,11 @@ Only business administrators can issue invitations through `POST /v1/auth/invita
 
 Deliver the invitation privately using your application's delivery channel. `POST /v1/auth/invitations/accept` accepts `token` and `password`. For a new username it creates the global account, business membership, assigned roles and initial session atomically. For an existing global account, the password must prove ownership of that account; acceptance never changes its password. Invitations are single-use, expire and become unusable if the issuing administrator loses permission. A failed acceptance rolls back onboarding.
 
-The first administrator is provisioned by the owner-only `create-tenant` command. Usernames are normalized and global across businesses. Linking a customer or provider profile to a membership remains an explicit administrator operation; invitation acceptance does not create those domain profiles.
+The first administrator is provisioned by the owner-only `create-tenant` command. Usernames are normalized and global across businesses. Linking or unlinking a customer or provider profile requires an administrator, including on profile creation. Unchanged links are allowed in ordinary profile patches. Invitation acceptance does not create those domain profiles. Membership account identity is immutable; deactivate a membership through its status instead of deleting it. New memberships require invitation acceptance; the legacy membership POST is deprecated and returns an explicit 422 error.
 
 ### Session renewal and password changes
 
-`POST /v1/auth/refresh` accepts `{refresh_token}` and returns a new token pair. Each renewal consumes the previous refresh token and invalidates its previous access token immediately. The session's maximum expiry does not slide. Reusing a consumed refresh token revokes that session family, including its latest access and refresh tokens; other sessions remain valid. Serialize renewal requests in clients and replace both tokens together. A concurrent duplicate renewal or retry after a lost response can revoke the session and require a fresh login.
+`POST /v1/auth/refresh` accepts `{refresh_token}` and returns a new token pair. Each renewal consumes the previous refresh token and invalidates its previous access token immediately. The session's maximum expiry does not slide. Deactivating a business, global account or membership permanently revokes its affected sessions. Reactivation requires a fresh login and does not revive access or refresh credentials. Reusing a consumed refresh token revokes that session family, including its latest access and refresh tokens; other sessions remain valid. Serialize renewal requests in clients and replace both tokens together. A concurrent duplicate renewal or retry after a lost response can revoke the session and require a fresh login.
 
 `GET /v1/auth/sessions` lists the caller's sessions in the current business. `DELETE /v1/auth/sessions/{identifier}` revokes one, `POST /v1/auth/logout` revokes the current session, and `POST /v1/auth/logout-all` revokes the caller's sessions in the current business. Invitation and session lists use UUID `after` pagination and return arrays, with `limit` from 1 to 100. Raw refresh credentials are stored only as SHA-256 digests; consumed digests remain associated with the session for replay detection.
 
@@ -82,13 +82,15 @@ Database row policies enforce object and tenant access. The API selects resource
 | `/v1/customers`, `/v1/customer-phones`, `/v1/customer-addresses`, `/v1/provider-phones` | Authorized profile and contact CRUD |
 | `/v1/weekly-schedules`, `/v1/schedule-breaks`, `/v1/schedule-exceptions` | Calendar CRUD, subject to protected-booking constraints |
 | `/v1/form-definitions`, `/v1/form-schemas`, `/v1/field-policies` | Form families, versioned definitions and field policy CRUD |
-| `/v1/memberships` | Administrator-only membership read, create and update for existing accounts |
+| `/v1/memberships` | Administrator-only membership read and update; the deprecated POST returns 422 and requires invitation acceptance |
 | `/v1/memberships/{id}/roles` | Administrator-only role assignment; DELETE includes the role code in the path |
 | `/v1/tenant`, `/v1/config` | Read current tenant settings; administrator-only patches |
 
 Record collections return `{items, next_cursor}`. Use `limit` (1–100, default 50) and `after` for numeric keyset pagination. Form families use `after_key` and their textual `schema_key`. New family keys use letters, digits, underscores, dots or hyphens, starting with a letter. A null cursor marks the end. Concurrent changes can affect later pages; pagination is not a database snapshot.
 
 JSON IDs must be positive bigint integers; boolean, floating and string IDs are rejected. Numeric path IDs require canonical positive decimal text. Monetary inputs are exact decimal strings with at most two fractional digits; monetary outputs are strings. Booking instants require offsets. Schedule weekday numbers follow the domain calendar: Saturday=0, Sunday=1, Monday=2, Tuesday=3, Wednesday=4, Thursday=5, Friday=6. Schedule times are civil clock values without offsets; dates and calendar interpretation use the tenant's IANA zone. JSON must have unique object keys, finite numbers, bounded bodies and bounded nesting. Form and custom-data validation also applies the domain limits.
+
+Calendar dates use YYYY-MM-DD and reject datetime strings. Booking and schedule-exception reasons accept at most 2048 characters. Invalid JSON Unicode, duplicate keys and nonfinite numbers are rejected before model validation.
 
 PATCH requests reject protected and unknown fields, empty changes and null values for required fields. Nullable fields can be cleared explicitly. Referenced records and history cannot be deleted in ways that violate native constraints. Appointment history is append-only; use dedicated booking commands.
 

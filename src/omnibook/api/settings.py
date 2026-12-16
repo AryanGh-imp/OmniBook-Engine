@@ -33,7 +33,11 @@ class Settings(BaseSettings):
         if any(not h or any(c in h for c in "/*:@ ") for h in self.allowed_hosts):
             raise ValueError("Allowed hosts must be explicit hostnames or IP addresses")
         for origin in self.cors_origins:
+            if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in origin):
+                raise ValueError("CORS origins must not contain whitespace or control characters")
             parsed = urlsplit(origin)
+            if parsed.port is not None and not 1 <= parsed.port <= 65535:
+                raise ValueError("CORS ports must be between 1 and 65535")
             local = parsed.hostname in ("localhost", "127.0.0.1", "::1")
             if (parsed.scheme != "https" and not (local and parsed.scheme == "http")) or (
                 not parsed.hostname
