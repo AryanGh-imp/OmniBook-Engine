@@ -60,12 +60,6 @@ class ServiceView(DTO):
     status: ActiveStatus
 
 
-class ResourceCreate(DTO):
-    name: Text
-    kind: Literal["STAFF", "BUSINESS_CALENDAR"]
-    status: ActiveStatus = "ACTIVE"
-
-
 class ResourcePatch(PatchDTO):
     name: Text | None = None
     kind: Literal["STAFF", "BUSINESS_CALENDAR"] | None = None

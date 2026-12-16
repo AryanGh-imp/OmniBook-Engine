@@ -92,7 +92,7 @@ def transaction(engine: Engine, principal: Principal) -> Iterator[Session]:
         public.code = (
             "database_busy"
             if state in ("40001", "40P01", "55P03", "57014", "57P01", "57P02", "57P03")
-            or (isinstance(state, str) and state.startswith("08"))
+            or (isinstance(state, str) and (state.startswith("08") or state.startswith("53")))
             or error.connection_invalidated
             or isinstance(error, OperationalError)
             else "constraint_failed"

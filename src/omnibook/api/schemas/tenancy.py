@@ -27,12 +27,6 @@ class MembershipView(DTO):
     status: ActiveStatus
 
 
-class TenantCreate(DTO):
-    name: Text
-    timezone: Text
-    status: ActiveStatus = "ACTIVE"
-
-
 class TenantPatch(PatchDTO):
     name: Text | None = None
     timezone: Text | None = None
@@ -45,15 +39,6 @@ class TenantView(DTO):
     name: Text
     timezone: Text
     status: ActiveStatus
-
-
-class ConfigCreate(DTO):
-    industry_key: Text
-    enabled_modules: JsonObject
-    branding: JsonObject
-    terminology: JsonObject
-    booking_policy: JsonObject
-    form_selection: JsonObject
 
 
 class ConfigPatch(PatchDTO):

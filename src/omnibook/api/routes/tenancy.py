@@ -39,7 +39,10 @@ def update_tenant(payload: TenantPatch, request: Request, identity: Verified) ->
 @router.get("/config", response_model=ConfigView)
 def config(request: Request, identity: Verified) -> ConfigView:
     with transaction(request.app.state.engine, identity) as session:
-        result = ConfigView.model_validate(session.get(m.TenantConfig, identity.tenant_id))
+        row = session.get(m.TenantConfig, identity.tenant_id)
+        if row is None:
+            raise RecordNotFoundError("Tenant configuration missing")
+        result = ConfigView.model_validate(row)
     return result
 
 
