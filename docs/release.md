@@ -154,11 +154,16 @@ docker push "$DOCKERHUB_USER/omnibook-engine:0.1.0"
 docker push "$DOCKERHUB_USER/omnibook-engine:latest"
 ```
 
-After publication, verify the image digest and run the published image without rebuilding. Generate
-disposable local secrets first; the generated `.env` supplies the required Compose variables:
+After publication, verify the image digest and run the published image without rebuilding. The
+published image can generate disposable local secrets itself; only Git and Docker are needed, and
+the generated `.env` supplies the required Compose variables:
 
 ```sh
-uv run --frozen python scripts/create_development_secrets.py ../omnibook-secrets
+mkdir -p ../omnibook-secrets
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$(pwd)/../omnibook-secrets:/secrets" \
+  "$DOCKERHUB_USER/omnibook-engine:0.1.0" \
+  omnibook create-dev-secrets /secrets --env-secret-dir "$(pwd)/../omnibook-secrets"
 export OMNIBOOK_IMAGE="$DOCKERHUB_USER/omnibook-engine:0.1.0"
 docker compose --env-file ../omnibook-secrets/.env pull api migrate
 docker compose --env-file ../omnibook-secrets/.env up -d --no-build --wait
@@ -168,7 +173,12 @@ PowerShell equivalent:
 
 ```powershell
 $env:DOCKERHUB_USER = 'aryangh'
-uv run --frozen python scripts/create_development_secrets.py ..\omnibook-secrets
+New-Item -ItemType Directory -Force -Path ..\omnibook-secrets | Out-Null
+$secrets = (Resolve-Path ..\omnibook-secrets).Path -replace '\\', '/'
+docker run --rm `
+  -v "${secrets}:/secrets" `
+  "$env:DOCKERHUB_USER/omnibook-engine:0.1.0" `
+  omnibook create-dev-secrets /secrets --env-secret-dir "$secrets"
 $env:OMNIBOOK_IMAGE = "$env:DOCKERHUB_USER/omnibook-engine:0.1.0"
 docker compose --env-file ..\omnibook-secrets\.env pull api migrate
 docker compose --env-file ..\omnibook-secrets\.env up -d --no-build --wait

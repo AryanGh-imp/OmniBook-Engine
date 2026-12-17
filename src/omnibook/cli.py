@@ -8,6 +8,7 @@ from pathlib import Path
 from sqlalchemy.exc import SQLAlchemyError
 
 from .db.session import make_engine
+from .development_secrets import generate
 from .domain import DomainError
 from .migration import upgrade
 from .provisioning import provision_admin, provision_tenant, reset_password
@@ -36,7 +37,29 @@ def main() -> None:
         "reset-password", help="Recover a global account and revoke all its sessions"
     )
     recovery.add_argument("--username", required=True)
+    development = subcommands.add_parser(
+        "create-dev-secrets",
+        help="Create local trial setup secrets and 14-day self-signed certificates only",
+        description=(
+            "Create disposable local trial setup secrets, a ready .env file and 14-day "
+            "self-signed certificates for a loopback Compose stack. Not for production."
+        ),
+    )
+    development.add_argument(
+        "output_dir", type=Path, help="New or empty directory to receive the secret files"
+    )
+    development.add_argument(
+        "--env-secret-dir",
+        type=Path,
+        help="Host path written to OMNIBOOK_SECRET_FILES in .env (defaults to output-dir)",
+    )
     args = parser.parse_args()
+    if args.command == "create-dev-secrets":
+        try:
+            generate(args.output_dir, args.env_secret_dir)
+        except (OSError, ValueError) as error:
+            parser.exit(1, f"Error: {error}\n")
+        return
     url = os.environ.get("OMNIBOOK_MIGRATION_URL")
     url_file = os.environ.get("OMNIBOOK_MIGRATION_URL_FILE")
     if url and url_file:

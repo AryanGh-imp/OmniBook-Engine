@@ -11,7 +11,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.12%2B-blue" alt="Python 3.12+">
   <img src="https://img.shields.io/badge/PostgreSQL-17-blue" alt="PostgreSQL 17">
-  <img src="https://img.shields.io/badge/tests-328%20passed-brightgreen" alt="Tests 328 passed">
+  <img src="https://img.shields.io/badge/tests-335%20passed-brightgreen" alt="Tests 335 passed">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT">
 </p>
 
@@ -29,17 +29,23 @@ policies. The OmniBook UI is a separate project that talks to this backend throu
   and reuse detection; Argon2id password hashing.
 - **Configurable domain:** per-tenant modules, field policies and dynamic forms (JSON Schema
   2020-12), plus timezone- and DST-aware calendars and availability.
-- **Verified quality:** **328 real PostgreSQL tests** (no mocks), plus strict Docker Compose and
-  Nginx TLS deployment with an automated end-to-end checker.
+- **Verified quality:** **335 tests** including real PostgreSQL integration tests (no mocks),
+  plus strict Docker Compose and Nginx TLS deployment with an automated end-to-end checker.
 
 ## Quick Start
 
 ### Run with Docker Hub (Recommended / Fastest)
 
+This path needs only Git and Docker; Python and uv are not required.
+
 ```sh
 git clone https://github.com/AryanGh-imp/OmniBook-Engine "OmniBook Engine"
 cd "OmniBook Engine"
-uv run --frozen python scripts/create_development_secrets.py ../omnibook-secrets
+mkdir -p ../omnibook-secrets
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$(pwd)/../omnibook-secrets:/secrets" \
+  aryangh/omnibook-engine:0.1.0 \
+  omnibook create-dev-secrets /secrets --env-secret-dir "$(pwd)/../omnibook-secrets"
 export OMNIBOOK_IMAGE=aryangh/omnibook-engine:0.1.0
 docker compose --env-file ../omnibook-secrets/.env pull api migrate
 docker compose --env-file ../omnibook-secrets/.env up -d --no-build --wait
@@ -47,18 +53,35 @@ docker compose --env-file ../omnibook-secrets/.env run --rm migrate \
   omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
 ```
 
-PowerShell users can set the image with
-`$env:OMNIBOOK_IMAGE = "aryangh/omnibook-engine:0.1.0"`.
+PowerShell equivalent:
 
-The generator creates disposable database credentials, JWT keys, 14-day TLS certificates and a
-ready `.env` file. Then open Swagger UI at `https://localhost:8443/docs` (API at
-`https://localhost:8443`, OpenAPI at `https://localhost:8443/openapi.json`). Trust
-`../omnibook-secrets/ca_cert` or accept the browser warning for local testing only.
+```powershell
+git clone https://github.com/AryanGh-imp/OmniBook-Engine "OmniBook Engine"
+Set-Location "OmniBook Engine"
+New-Item -ItemType Directory -Force -Path ..\omnibook-secrets | Out-Null
+$secrets = (Resolve-Path ..\omnibook-secrets).Path -replace '\\', '/'
+docker run --rm `
+  -v "${secrets}:/secrets" `
+  aryangh/omnibook-engine:0.1.0 `
+  omnibook create-dev-secrets /secrets --env-secret-dir "$secrets"
+$env:OMNIBOOK_IMAGE = "aryangh/omnibook-engine:0.1.0"
+docker compose --env-file ..\omnibook-secrets\.env pull api migrate
+docker compose --env-file ..\omnibook-secrets\.env up -d --no-build --wait
+docker compose --env-file ..\omnibook-secrets\.env run --rm migrate `
+  omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
+```
+
+`omnibook create-dev-secrets` creates disposable database credentials, JWT keys, 14-day
+self-signed TLS certificates and a ready `.env` file for local trial use only. It accepts a new
+or existing empty directory and refuses to overwrite existing files or symlinks. Then open
+Swagger UI at `https://localhost:8443/docs` (API at `https://localhost:8443`, OpenAPI at
+`https://localhost:8443/openapi.json`). Trust `../omnibook-secrets/ca_cert` or accept the browser
+warning for local testing only.
 
 ### Build from Source (Local Compose)
 
 ```sh
-uv run --frozen python scripts/create_development_secrets.py ../omnibook-secrets
+uv run --frozen omnibook create-dev-secrets ../omnibook-secrets
 docker compose --env-file ../omnibook-secrets/.env up -d --wait
 curl --cacert ../omnibook-secrets/ca_cert https://localhost:8443/health/ready
 ```

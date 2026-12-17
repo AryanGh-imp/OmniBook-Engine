@@ -10,8 +10,6 @@ import time
 import uuid
 from pathlib import Path
 
-from create_development_secrets import generate
-
 PROVISION = """
 import json, sys
 from decimal import Decimal
@@ -180,9 +178,8 @@ print('Published loopback HTTPS endpoint verified with the trusted CA.')
 def check(directory: Path, context: str | None = None, https_port: int | None = None) -> None:
     root = Path(__file__).resolve().parents[1]
     directory.mkdir(mode=0o700, parents=False, exist_ok=False)
-    generate(directory / "secrets")
-    env_file = directory / "secrets" / ".env"
-    assert env_file.is_file()
+    secrets_directory = directory / "secrets"
+    env_file = secrets_directory / ".env"
     project = "omnibook-check-" + uuid.uuid4().hex[:12]
     image = "omnibook-engine:" + project
     environment = {
@@ -223,6 +220,7 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
                 "docker_context": context,
                 "repository": str(root),
                 "override": str(override),
+                "secrets_directory": str(secrets_directory),
                 "env_file": str(env_file),
                 "https_port": https_port,
             },
@@ -259,12 +257,29 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
         return code
 
     try:
-        run("config", compose + ["config", "--quiet"])
         run(
             "build",
             docker + ["build", "--progress", "plain", "--tag", image, str(root)],
             timeout=1800,
         )
+        secrets_directory.mkdir(mode=0o700, parents=False, exist_ok=False)
+        secrets_path = secrets_directory.resolve().as_posix()
+        generator = docker + ["run", "--rm"]
+        if os.name != "nt":
+            generator += ["--user", f"{os.getuid()}:{os.getgid()}"]
+        generator += [
+            "-v",
+            f"{secrets_path}:/secrets",
+            image,
+            "omnibook",
+            "create-dev-secrets",
+            "/secrets",
+            "--env-secret-dir",
+            secrets_path,
+        ]
+        run("create_secrets", generator)
+        assert env_file.is_file()
+        run("config", compose + ["config", "--quiet"])
         run("start_database", compose + ["up", "-d", "--wait", "db"], timeout=180)
         password = secrets.token_urlsafe(36)
         run(

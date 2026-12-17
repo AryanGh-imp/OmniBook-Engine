@@ -33,10 +33,17 @@ Choose a new directory under an existing private parent, outside version control
 
 ```sh
 export PRIVATE_DIRECTORY=../omnibook-secrets
-uv run --frozen python scripts/create_development_secrets.py "$PRIVATE_DIRECTORY"
+uv run --frozen omnibook create-dev-secrets "$PRIVATE_DIRECTORY"
 ```
 
-This creates separate random credentials and 14-day certificates for `db` and loopback HTTPS, with a disposable CA, and writes a ready-to-use `.env` file beside them. The script never overwrites a directory and does not print secrets. The private directory protects host access; files are readable for individual unprivileged container secret mounts. On Windows, restrict the directory ACL. These certificates and credentials are for disposable development only.
+The same command is available inside the container image, so a Docker-only setup can run
+`docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/$PRIVATE_DIRECTORY:/secrets" <image> omnibook create-dev-secrets /secrets --env-secret-dir "$(pwd)/$PRIVATE_DIRECTORY"`
+after creating the empty directory with `mkdir -p "$PRIVATE_DIRECTORY"`. The compatibility script
+`scripts/create_development_secrets.py` remains a wrapper around the same implementation.
+`--env-secret-dir` selects the host path written to `OMNIBOOK_SECRET_FILES` in `.env`; it defaults
+to the output directory.
+
+This creates separate random credentials and 14-day certificates for `db` and loopback HTTPS, with a disposable CA, and writes a ready-to-use `.env` file beside them. The command accepts a new directory or an existing empty directory (for example a Docker bind-mount target). It refuses non-empty directories, existing target files and symbolic links without overwriting anything, and removes partially created files on error. It does not print secrets. The private directory protects host access; files are readable for individual unprivileged container secret mounts. On Windows, restrict the directory ACL. These certificates and credentials are for disposable development only.
 
 The generated `.env` supplies `OMNIBOOK_SECRET_FILES` and the local Compose settings, including `OMNIBOOK_ENABLE_DOCS=1`, so no manual exports are needed. Use `localhost` in the allowed-host list and connect to `https://localhost:8443`, trusting the generated `ca_cert`. Do not disable certificate verification. Provision the first tenant using the migration service's CLI, which prompts for application passwords:
 
@@ -56,7 +63,7 @@ Use a local Docker engine and Docker Compose 2.24.4 or later. Supply a new outpu
 uv run --frozen python scripts/check_deployment.py "$PRIVATE_PARENT/deployment-check"
 ```
 
-The checker generates disposable credentials and certificates, builds the current Dockerfile, and starts a unique Compose project with a new database volume. It first applies revision `0001`, provisions a business and a catalog record, then upgrades to the current schema and verifies those credentials, settings and catalog data through the runtime login. It publishes no ports by default. A client in the proxy's network namespace validates the HTTPS certificate and exercises login, resource/service setup, availability, booking, overlap rejection, confirmation, cancellation and audit history. It also exercises administrator invitations, acceptance, role denial, single use, logout, refresh rotation/replay and password changes. Additional checks cover the nonroot runtime account, database TLS, restricted database permissions and absence of migration credentials in the API container.
+The checker builds the current Dockerfile, then generates disposable credentials and certificates by running the built image's `omnibook create-dev-secrets` command through `docker run --rm`. It starts a unique Compose project with a new database volume and `--no-build`. It first applies revision `0001`, provisions a business and a catalog record, then upgrades to the current schema and verifies those credentials, settings and catalog data through the runtime login. It publishes no ports by default. A client in the proxy's network namespace validates the HTTPS certificate and exercises login, resource/service setup, availability, booking, overlap rejection, confirmation, cancellation and audit history. It also exercises administrator invitations, acceptance, role denial, single use, logout, refresh rotation/replay and password changes. Additional checks cover the nonroot runtime account, database TLS, restricted database permissions and absence of migration credentials in the API container.
 
 The same isolated PostgreSQL instance produces a custom-format `pg_dump` backup and restores it into a new database. Authentication and tenant-scoped queries run through the runtime login in the restored database; booking snapshots, audit events, the administrator's session state and invitation state must match the original. This checks the application's schema and data restoration, including database functions, policies and grants. Production restoration to a new PostgreSQL instance also requires separately managed login/group roles, credentials, certificates and server configuration; database dumps do not include those cluster-level settings.
 

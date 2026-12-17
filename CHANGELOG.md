@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Add the `omnibook create-dev-secrets` CLI command for Docker-only local trial setup, with atomic non-overwriting file creation, empty bind-mount directory support, `--env-secret-dir` and a compatibility wrapper in `scripts/create_development_secrets.py`.
+- Document a Git + Docker-only Docker Hub quick start and verify the same container-generated secret flow in the deployment checker.
+
 ### Changed
 
 - Scope deferred invariant checks to changed rows and indexed lookups (migration `0005`), preserving overlap, history, calendar, policy and membership constraints without full-tenant scans on writes.
