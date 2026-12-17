@@ -5,7 +5,8 @@
 ### Added
 
 - Add the `omnibook create-dev-secrets` CLI command for Docker-only local trial setup, with atomic non-overwriting file creation, empty bind-mount directory support, `--env-secret-dir` and a compatibility wrapper in `scripts/create_development_secrets.py`.
-- Document a Git + Docker-only Docker Hub quick start and verify the same container-generated secret flow in the deployment checker.
+- Add the `omnibook init-quickstart` CLI command for a zero-clone Docker-only local trial: it copies packaged deployment templates, renders `compose.yaml` without source builds from a published image, writes disposable secrets and 14-day self-signed certificates in `./secrets`, and writes `.env` beside `compose.yaml` with `OMNIBOOK_SECRET_FILES=./secrets`; it rejects non-empty directories and symlinks atomically. The container image now includes the quickstart templates read-only for its nonroot user.
+- Document a four-command Docker-only Docker Hub quick start with no `git clone`, Python or uv, keep the source build path for contributors and extend the deployment checker with a real zero-clone quickstart run.
 
 ### Changed
 

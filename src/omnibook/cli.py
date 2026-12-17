@@ -12,6 +12,7 @@ from .development_secrets import generate
 from .domain import DomainError
 from .migration import upgrade
 from .provisioning import provision_admin, provision_tenant, reset_password
+from .quickstart import DEFAULT_IMAGE, init_quickstart
 
 
 def _password() -> str:
@@ -53,10 +54,34 @@ def main() -> None:
         type=Path,
         help="Host path written to OMNIBOOK_SECRET_FILES in .env (defaults to output-dir)",
     )
+    quickstart = subcommands.add_parser(
+        "init-quickstart",
+        help="Prepare a Docker-only local trial directory with 14-day self-signed certificates",
+        description=(
+            "Prepare a completely empty directory for a Docker-only local trial setup: copy "
+            "deployment templates, generate a ready compose.yaml for a published image, create "
+            "disposable secrets and 14-day self-signed certificates, and write .env beside "
+            "compose.yaml with OMNIBOOK_SECRET_FILES=./secrets. Not for production."
+        ),
+    )
+    quickstart.add_argument(
+        "output_dir", type=Path, help="Completely empty directory to initialize"
+    )
+    quickstart.add_argument(
+        "--image",
+        default=DEFAULT_IMAGE,
+        help="Published image reference used as the compose.yaml default (default: %(default)s)",
+    )
     args = parser.parse_args()
     if args.command == "create-dev-secrets":
         try:
             generate(args.output_dir, args.env_secret_dir)
+        except (OSError, ValueError) as error:
+            parser.exit(1, f"Error: {error}\n")
+        return
+    if args.command == "init-quickstart":
+        try:
+            init_quickstart(args.output_dir, args.image)
         except (OSError, ValueError) as error:
             parser.exit(1, f"Error: {error}\n")
         return

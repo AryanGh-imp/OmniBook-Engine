@@ -90,6 +90,15 @@ def test_existing_target_file_is_rejected_without_overwriting(tmp_path: Path) ->
     assert {path.name for path in output.iterdir()} == {"db_password"}
 
 
+def test_non_empty_directory_with_git_is_rejected_without_overwriting(tmp_path: Path) -> None:
+    output = tmp_path / "secrets"
+    (output / ".git").mkdir(parents=True)
+    result = run_cli("create-dev-secrets", str(output))
+    assert result.returncode != 0
+    assert "Error:" in result.stderr
+    assert {path.name for path in output.iterdir()} == {".git"}
+
+
 def test_symlink_target_is_rejected_without_following(tmp_path: Path) -> None:
     output = tmp_path / "secrets"
     output.mkdir()

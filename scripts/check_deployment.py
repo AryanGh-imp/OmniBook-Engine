@@ -4,8 +4,10 @@ import argparse
 import json
 import os
 import secrets
+import socket
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -166,13 +168,28 @@ print(json.dumps({'authenticated_restore': True, 'appointments': len(restored[0]
 
 
 HOST_CHECK = """
-import json, ssl, sys
+import json, ssl, sys, time
+from urllib.error import URLError
 from urllib.request import HTTPSHandler, ProxyHandler, build_opener
 client = build_opener(ProxyHandler({}), HTTPSHandler(context=ssl.create_default_context(cafile=sys.argv[1])))
-with client.open(sys.argv[2], timeout=15) as response:
-    assert response.status == 200 and json.load(response) == {'status': 'ready'}
+deadline = time.monotonic() + 60
+while True:
+    try:
+        with client.open(sys.argv[2], timeout=15) as response:
+            assert response.status == 200 and json.load(response) == {'status': 'ready'}
+        break
+    except URLError:
+        if time.monotonic() >= deadline:
+            raise
+        time.sleep(1)
 print('Published loopback HTTPS endpoint verified with the trusted CA.')
 """
+
+
+def _free_loopback_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
 
 
 def check(directory: Path, context: str | None = None, https_port: int | None = None) -> None:
@@ -182,9 +199,15 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
     env_file = secrets_directory / ".env"
     project = "omnibook-check-" + uuid.uuid4().hex[:12]
     image = "omnibook-engine:" + project
+    quickstart_project = "omnibook-quickstart-" + uuid.uuid4().hex[:12]
+    quickstart_directory = Path(tempfile.mkdtemp(prefix="omnibook-quickstart-"))
+    if quickstart_directory.resolve().is_relative_to(root):
+        raise RuntimeError("The zero-clone quickstart directory must be outside the repository")
+    quickstart_port = _free_loopback_port()
     environment = {
         key: value for key, value in os.environ.items() if not key.startswith("OMNIBOOK_")
     }
+    quickstart_environment = {**environment, "OMNIBOOK_HTTPS_PORT": str(quickstart_port)}
     override = directory / "override.yaml"
     ports = (
         "    ports: !reset []\n"
@@ -212,6 +235,7 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
         "-f",
         str(override),
     ]
+    quickstart_compose = docker + ["compose", "--project-name", quickstart_project]
     (directory / "context.json").write_text(
         json.dumps(
             {
@@ -223,6 +247,9 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
                 "secrets_directory": str(secrets_directory),
                 "env_file": str(env_file),
                 "https_port": https_port,
+                "quickstart_project": quickstart_project,
+                "quickstart_directory": str(quickstart_directory),
+                "quickstart_https_port": quickstart_port,
             },
             indent=2,
         ),
@@ -230,7 +257,16 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
     )
     results = []
 
-    def run(name, arguments, *, input_data=None, timeout=180, required=True):
+    def run(
+        name,
+        arguments,
+        *,
+        input_data=None,
+        timeout=180,
+        required=True,
+        cwd=root,
+        env=None,
+    ):
         print(f"Running {name}", flush=True)
         started = time.monotonic()
         code = None
@@ -238,8 +274,8 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
             with (directory / f"{name}.log").open("w", encoding="utf8") as output:
                 completed = subprocess.run(
                     arguments,
-                    cwd=root,
-                    env=environment,
+                    cwd=cwd,
+                    env=environment if env is None else env,
                     input=input_data,
                     text=True,
                     stdout=output,
@@ -262,6 +298,129 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
             docker + ["build", "--progress", "plain", "--tag", image, str(root)],
             timeout=1800,
         )
+        quickstart_path = quickstart_directory.resolve().as_posix()
+        initializer = docker + ["run", "--rm"]
+        if os.name != "nt":
+            initializer += ["--user", f"{os.getuid()}:{os.getgid()}"]
+        initializer += [
+            "-v",
+            f"{quickstart_path}:/out",
+            image,
+            "omnibook",
+            "init-quickstart",
+            "/out",
+            "--image",
+            image,
+        ]
+        quickstart_error: BaseException | None = None
+        try:
+            run("quickstart_init", initializer)
+            assert (quickstart_directory / "compose.yaml").is_file()
+            assert (quickstart_directory / ".env").is_file()
+            assert (quickstart_directory / "secrets/ca_cert").is_file()
+            assert (quickstart_directory / "deploy/nginx/nginx.conf").is_file()
+            assert (quickstart_directory / "scripts/bootstrap_roles.sql").is_file()
+            run(
+                "quickstart_config",
+                quickstart_compose + ["config", "--quiet"],
+                cwd=quickstart_directory,
+                env=quickstart_environment,
+            )
+            run(
+                "quickstart_up",
+                quickstart_compose + ["up", "-d", "--wait", "--wait-timeout", "180"],
+                cwd=quickstart_directory,
+                env=quickstart_environment,
+                timeout=240,
+            )
+            quickstart_password = secrets.token_urlsafe(36)
+            run(
+                "quickstart_tenant",
+                quickstart_compose
+                + [
+                    "run",
+                    "--rm",
+                    "-T",
+                    "migrate",
+                    "omnibook",
+                    "create-tenant",
+                    "--name",
+                    "Quickstart verification",
+                    "--timezone",
+                    "UTC",
+                    "--industry",
+                    "general",
+                    "--admin",
+                    "quickstart_admin",
+                ],
+                cwd=quickstart_directory,
+                env=quickstart_environment,
+                input_data=f"{quickstart_password}\n{quickstart_password}\n",
+            )
+            assert "Tenant created:" in (directory / "quickstart_tenant.log").read_text(
+                encoding="utf8"
+            )
+            run(
+                "quickstart_health",
+                [
+                    sys.executable,
+                    "-c",
+                    HOST_CHECK,
+                    str(quickstart_directory / "secrets/ca_cert"),
+                    f"https://localhost:{quickstart_port}/health/ready",
+                ],
+            )
+        except BaseException as error:
+            quickstart_error = error
+            raise
+        finally:
+            if (quickstart_directory / "compose.yaml").is_file():
+                try:
+                    run(
+                        "quickstart_status",
+                        quickstart_compose + ["ps", "-a"],
+                        required=False,
+                        cwd=quickstart_directory,
+                        env=quickstart_environment,
+                    )
+                    run(
+                        "quickstart_logs",
+                        quickstart_compose + ["logs", "--no-color", "--tail", "80"],
+                        required=False,
+                        cwd=quickstart_directory,
+                        env=quickstart_environment,
+                    )
+                    down_code = run(
+                        "quickstart_down",
+                        quickstart_compose + ["down", "--remove-orphans", "--timeout", "20"],
+                        required=False,
+                        cwd=quickstart_directory,
+                        env=quickstart_environment,
+                        timeout=120,
+                    )
+                    status_code = run(
+                        "quickstart_stopped_status",
+                        quickstart_compose + ["ps", "--status", "running", "--quiet"],
+                        required=False,
+                        cwd=quickstart_directory,
+                        env=quickstart_environment,
+                    )
+                    remaining = (
+                        (directory / "quickstart_stopped_status.log")
+                        .read_text(encoding="utf8")
+                        .strip()
+                    )
+                    if quickstart_error is None and (down_code or status_code or remaining):
+                        raise RuntimeError(
+                            f"Zero-clone quickstart project {quickstart_project} "
+                            "did not shut down cleanly"
+                        )
+                except (OSError, subprocess.TimeoutExpired) as error:
+                    if quickstart_error is None:
+                        raise RuntimeError(
+                            f"Zero-clone quickstart project {quickstart_project} "
+                            "could not be cleaned up"
+                        ) from error
         secrets_directory.mkdir(mode=0o700, parents=False, exist_ok=False)
         secrets_path = secrets_directory.resolve().as_posix()
         generator = docker + ["run", "--rm"]
@@ -378,7 +537,8 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
     if cleanup_failed or (directory / "stopped_status.log").read_text(encoding="utf8").strip():
         raise RuntimeError(f"Verification finished, but confirm shutdown of {project}")
     print(
-        "Compose, verified HTTPS, booking workflow and authenticated backup restore passed.",
+        "Compose, verified HTTPS, booking workflow, authenticated backup restore and "
+        "zero-clone init-quickstart deployment passed.",
         flush=True,
     )
 

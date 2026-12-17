@@ -16,6 +16,10 @@ RUN apt-get update && apt-get upgrade --yes --no-install-recommends \
 RUN python -m pip uninstall --yes pip
 RUN groupadd --gid 10001 omnibook && useradd --uid 10001 --gid omnibook --no-create-home omnibook
 COPY --from=build /opt/venv /opt/venv
+COPY compose.yaml /opt/omnibook/quickstart/compose.yaml
+COPY deploy /opt/omnibook/quickstart/deploy
+COPY scripts/bootstrap_roles.sql /opt/omnibook/quickstart/scripts/bootstrap_roles.sql
+RUN chmod -R a+rX /opt/omnibook/quickstart
 USER 10001:10001
 WORKDIR /app
 EXPOSE 8000

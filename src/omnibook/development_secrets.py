@@ -83,6 +83,68 @@ def _remove_partial(paths: list[Path], created_directory: Path | None) -> None:
             pass
 
 
+def generate_secret_files(directory: Path, created: list[Path]) -> None:
+    """Write disposable secret files and certificates into an existing private directory."""
+    ca_key, db_key, proxy_key, jwt_key = [private_key() for _ in range(4)]
+    issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Disposable development CA")])
+    ca = certificate(ca_key, ca_key, "Disposable development CA", issuer, [], ca=True)
+    db = certificate(db_key, ca_key, "db", issuer, [x509.DNSName("db")])
+    proxy = certificate(
+        proxy_key,
+        ca_key,
+        "localhost",
+        issuer,
+        [x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))],
+    )
+    values = {
+        "db_password": secrets.token_urlsafe(36).encode(),
+        "runtime_password": secrets.token_urlsafe(36).encode(),
+        "migration_password": secrets.token_urlsafe(36).encode(),
+        "db_key": pem(db_key),
+        "proxy_key": pem(proxy_key),
+        "jwt_private": pem(jwt_key),
+        "jwt_public": jwt_key.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        ),
+        "ca_cert": ca.public_bytes(serialization.Encoding.PEM),
+        "db_cert": db.public_bytes(serialization.Encoding.PEM),
+        "proxy_cert": proxy.public_bytes(serialization.Encoding.PEM),
+    }
+    for name, role, password in [
+        ("runtime_url", "omnibook_runtime_login", "runtime_password"),
+        ("migration_url", "omnibook_migration_login", "migration_password"),
+    ]:
+        url = URL.create(
+            "postgresql+psycopg",
+            username=role,
+            password=values[password].decode(),
+            host="db",
+            database="omnibook",
+            query={"sslmode": "verify-full", "sslrootcert": "/run/secrets/ca_cert"},
+        )
+        values[name] = url.render_as_string(hide_password=False).encode()
+    for name, value in values.items():
+        # The private parent directory protects host access. Individual Docker secret
+        # mounts must be readable by each container's unprivileged account.
+        _write_new_file(directory / name, value, 0o444, created)
+
+
+def write_environment(path: Path, secret_files: str, created: list[Path]) -> None:
+    """Write a ready local Compose environment file without overwriting an existing path."""
+    env_text = (
+        "# Generated disposable development configuration. Keep this directory private.\n"
+        f'OMNIBOOK_SECRET_FILES="{secret_files}"\n'
+        "OMNIBOOK_JWT_ISSUER=https://localhost\n"
+        "OMNIBOOK_JWT_AUDIENCE=omnibook-engine\n"
+        'OMNIBOOK_ALLOWED_HOSTS=["localhost"]\n'
+        "OMNIBOOK_CORS_ORIGINS=[]\n"
+        "OMNIBOOK_ENABLE_DOCS=1\n"
+        "OMNIBOOK_BIND_ADDRESS=127.0.0.1\n"
+        "OMNIBOOK_HTTPS_PORT=8443\n"
+    )
+    _write_new_file(path, env_text.encode("utf8"), 0o600, created)
+
+
 def generate(directory: Path, env_secret_dir: Path | None = None) -> None:
     """Generate disposable secrets and certificates in a new or empty directory."""
     raw_directory = Path(directory)
@@ -105,61 +167,9 @@ def generate(directory: Path, env_secret_dir: Path | None = None) -> None:
         except OSError:
             # Some bind-mount filesystems (for example Docker Desktop) reject directory chmod.
             pass
-        ca_key, db_key, proxy_key, jwt_key = [private_key() for _ in range(4)]
-        issuer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Disposable development CA")])
-        ca = certificate(ca_key, ca_key, "Disposable development CA", issuer, [], ca=True)
-        db = certificate(db_key, ca_key, "db", issuer, [x509.DNSName("db")])
-        proxy = certificate(
-            proxy_key,
-            ca_key,
-            "localhost",
-            issuer,
-            [x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))],
-        )
-        values = {
-            "db_password": secrets.token_urlsafe(36).encode(),
-            "runtime_password": secrets.token_urlsafe(36).encode(),
-            "migration_password": secrets.token_urlsafe(36).encode(),
-            "db_key": pem(db_key),
-            "proxy_key": pem(proxy_key),
-            "jwt_private": pem(jwt_key),
-            "jwt_public": jwt_key.public_key().public_bytes(
-                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-            ),
-            "ca_cert": ca.public_bytes(serialization.Encoding.PEM),
-            "db_cert": db.public_bytes(serialization.Encoding.PEM),
-            "proxy_cert": proxy.public_bytes(serialization.Encoding.PEM),
-        }
-        for name, role, password in [
-            ("runtime_url", "omnibook_runtime_login", "runtime_password"),
-            ("migration_url", "omnibook_migration_login", "migration_password"),
-        ]:
-            url = URL.create(
-                "postgresql+psycopg",
-                username=role,
-                password=values[password].decode(),
-                host="db",
-                database="omnibook",
-                query={"sslmode": "verify-full", "sslrootcert": "/run/secrets/ca_cert"},
-            )
-            values[name] = url.render_as_string(hide_password=False).encode()
-        for name, value in values.items():
-            # The private parent directory protects host access. Individual Docker secret
-            # mounts must be readable by each container's unprivileged account.
-            _write_new_file(directory / name, value, 0o444, created)
+        generate_secret_files(directory, created)
         secret_files = Path(env_secret_dir) if env_secret_dir is not None else directory
-        env_text = (
-            "# Generated disposable development configuration. Keep this directory private.\n"
-            f'OMNIBOOK_SECRET_FILES="{secret_files.as_posix()}"\n'
-            "OMNIBOOK_JWT_ISSUER=https://localhost\n"
-            "OMNIBOOK_JWT_AUDIENCE=omnibook-engine\n"
-            'OMNIBOOK_ALLOWED_HOSTS=["localhost"]\n'
-            "OMNIBOOK_CORS_ORIGINS=[]\n"
-            "OMNIBOOK_ENABLE_DOCS=1\n"
-            "OMNIBOOK_BIND_ADDRESS=127.0.0.1\n"
-            "OMNIBOOK_HTTPS_PORT=8443\n"
-        )
-        _write_new_file(directory / ".env", env_text.encode("utf8"), 0o600, created)
+        write_environment(directory / ".env", secret_files.as_posix(), created)
     except BaseException:
         _remove_partial(created, created_directory)
         raise

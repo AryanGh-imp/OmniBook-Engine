@@ -303,6 +303,8 @@ src/omnibook/
   migration.py            transactional migration runner
   provisioning.py         tenant and administrator provisioning
   cli.py                  operational commands
+  quickstart.py           Docker-only quickstart deployment initializer
+  development_secrets.py  disposable local credentials, certificates and .env
 tests/                    PostgreSQL/HTTPX integration and unit tests
 scripts/                  deployment checks, OpenAPI export, CI and key generation
 docs/                     architecture, API, development, deployment and release notes

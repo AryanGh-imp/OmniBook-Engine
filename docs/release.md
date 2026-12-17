@@ -155,39 +155,37 @@ docker push "$DOCKERHUB_USER/omnibook-engine:latest"
 ```
 
 After publication, verify the image digest and run the published image without rebuilding. The
-published image can generate disposable local secrets itself; only Git and Docker are needed, and
-the generated `.env` supplies the required Compose variables:
+published image can prepare a disposable local trial deployment entirely by itself; only Docker is
+needed, with no repository clone, Git, Python or uv. Run these four commands in an empty directory:
 
 ```sh
-mkdir -p ../omnibook-secrets
-docker run --rm --user "$(id -u):$(id -g)" \
-  -v "$(pwd)/../omnibook-secrets:/secrets" \
-  "$DOCKERHUB_USER/omnibook-engine:0.1.0" \
-  omnibook create-dev-secrets /secrets --env-secret-dir "$(pwd)/../omnibook-secrets"
-export OMNIBOOK_IMAGE="$DOCKERHUB_USER/omnibook-engine:0.1.0"
-docker compose --env-file ../omnibook-secrets/.env pull api migrate
-docker compose --env-file ../omnibook-secrets/.env up -d --no-build --wait
+mkdir omnibook-quickstart && cd omnibook-quickstart
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/out" "$DOCKERHUB_USER/omnibook-engine:0.1.0" omnibook init-quickstart /out --image "$DOCKERHUB_USER/omnibook-engine:0.1.0"
+docker compose up -d --wait
+docker compose run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
 ```
 
 PowerShell equivalent:
 
 ```powershell
 $env:DOCKERHUB_USER = 'aryangh'
-New-Item -ItemType Directory -Force -Path ..\omnibook-secrets | Out-Null
-$secrets = (Resolve-Path ..\omnibook-secrets).Path -replace '\\', '/'
-docker run --rm `
-  -v "${secrets}:/secrets" `
-  "$env:DOCKERHUB_USER/omnibook-engine:0.1.0" `
-  omnibook create-dev-secrets /secrets --env-secret-dir "$secrets"
-$env:OMNIBOOK_IMAGE = "$env:DOCKERHUB_USER/omnibook-engine:0.1.0"
-docker compose --env-file ..\omnibook-secrets\.env pull api migrate
-docker compose --env-file ..\omnibook-secrets\.env up -d --no-build --wait
+New-Item -ItemType Directory omnibook-quickstart -ErrorAction Stop | Out-Null; Set-Location omnibook-quickstart
+$out = (Get-Location).Path -replace '\\', '/'
+docker run --rm -v "${out}:/out" "$env:DOCKERHUB_USER/omnibook-engine:0.1.0" omnibook init-quickstart /out --image "$env:DOCKERHUB_USER/omnibook-engine:0.1.0"
+docker compose up -d --wait
+docker compose run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
 ```
 
-The generated `.env` enables `/docs` for disposable local development. Keep docs disabled for
-production deployments and replace the generated certificates and credentials with managed
-production values. Use the pinned `0.1.0` tag for reproducible deployments; `latest` is a
-convenience tag and must point to the same approved digest.
+`init-quickstart` requires a completely empty directory, copies the deployment templates, generates
+disposable secrets and 14-day self-signed certificates in `./secrets`, writes `compose.yaml`
+without source builds and writes `.env` beside it with `OMNIBOOK_SECRET_FILES=./secrets`. It refuses
+non-empty directories and symlinks without overwriting anything. The generated `.env` enables
+`/docs` for disposable local development; open Swagger UI at `https://localhost:8443/docs` and
+trust `omnibook-quickstart/secrets/ca_cert`. Keep docs disabled for production deployments and
+replace the generated certificates and credentials with managed production values. Use the pinned
+`0.1.0` tag for reproducible deployments; `latest` is a convenience tag and must point to the same
+approved digest. The repository-checkout `create-dev-secrets` flow remains available for source
+development with `uv` and `--env-file`.
 
 ## Breaking and compatibility notes
 

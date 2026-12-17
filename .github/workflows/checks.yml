@@ -90,3 +90,12 @@ jobs:
             ${{ runner.temp }}/omnibook-deployment/restored_runtime.log
             ${{ runner.temp }}/omnibook-deployment/status.log
             ${{ runner.temp }}/omnibook-deployment/stop.log
+            ${{ runner.temp }}/omnibook-deployment/quickstart_init.log
+            ${{ runner.temp }}/omnibook-deployment/quickstart_config.log
+            ${{ runner.temp }}/omnibook-deployment/quickstart_up.log
+            ${{ runner.temp }}/omnibook-deployment/quickstart_tenant.log
+            ${{ runner.temp }}/omnibook-deployment/quickstart_health.log
+            ${{ runner.temp }}/omnibook-deployment/quickstart_status.log
+            ${{ runner.temp }}/omnibook-deployment/quickstart_logs.log
+            ${{ runner.temp }}/omnibook-deployment/quickstart_down.log
+            ${{ runner.temp }}/omnibook-deployment/quickstart_stopped_status.log

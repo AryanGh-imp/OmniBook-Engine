@@ -6,5 +6,10 @@
 !LICENSE
 !src
 !src/**
+!compose.yaml
+!deploy
+!deploy/**
+!scripts
+!scripts/bootstrap_roles.sql
 src/**/__pycache__
 src/**/*.pyc

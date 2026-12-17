@@ -16,7 +16,7 @@ The runtime login is `omnibook_runtime_login` and receives only `omnibook_app`. 
 
 Compose file-backed secrets are individual read-only mounts. Ensure the files are readable by their designated container accounts while restricting host directory access. File-backed Compose secrets do not provide an encrypted secret manager. Use your deployment platform's secret storage for production and keep all real credentials outside the repository.
 
-Set the nonsecret values `OMNIBOOK_JWT_ISSUER`, `OMNIBOOK_JWT_AUDIENCE` and `OMNIBOOK_ALLOWED_HOSTS` (JSON list). Set `OMNIBOOK_CORS_ORIGINS` only for known UI origins. Compose also passes `OMNIBOOK_ACCESS_TOKEN_SECONDS`, `OMNIBOOK_SESSION_SECONDS` and `OMNIBOOK_INVITATION_SECONDS`, with the defaults documented in the API settings. `OMNIBOOK_ENABLE_DOCS` defaults to `0`; enable it only for disposable local development. The default bind is loopback port 8443; explicitly set `OMNIBOOK_BIND_ADDRESS` and `OMNIBOOK_HTTPS_PORT` when planning external ingress. The development secret generator writes these nonsecret values and `OMNIBOOK_SECRET_FILES` into a ready `.env` file next to the generated secret files; pass it with `docker compose --env-file <private-directory>/.env ...` instead of exporting variables manually.
+Set the nonsecret values `OMNIBOOK_JWT_ISSUER`, `OMNIBOOK_JWT_AUDIENCE` and `OMNIBOOK_ALLOWED_HOSTS` (JSON list). Set `OMNIBOOK_CORS_ORIGINS` only for known UI origins. Compose also passes `OMNIBOOK_ACCESS_TOKEN_SECONDS`, `OMNIBOOK_SESSION_SECONDS` and `OMNIBOOK_INVITATION_SECONDS`, with the defaults documented in the API settings. `OMNIBOOK_ENABLE_DOCS` defaults to `0`; enable it only for disposable local development. The default bind is loopback port 8443; explicitly set `OMNIBOOK_BIND_ADDRESS` and `OMNIBOOK_HTTPS_PORT` when planning external ingress. The development secret generator writes these nonsecret values and `OMNIBOOK_SECRET_FILES` into a ready `.env` file. With `create-dev-secrets`, pass it with `docker compose --env-file <private-directory>/.env ...` instead of exporting variables manually. With `init-quickstart`, `.env` is written beside `compose.yaml` and references `./secrets`, so Compose loads it automatically without `--env-file` or `--no-build`.
 
 ```sh
 docker compose config --quiet
@@ -28,6 +28,55 @@ The database initializes restricted group and login roles only on a new volume. 
 
 ## Disposable local development
 
+### Docker-only quickstart (no repository clone)
+
+On a machine with only Docker and Docker Compose 2.24.4 or later, run these four commands in an
+empty directory:
+
+```sh
+mkdir omnibook-quickstart && cd omnibook-quickstart
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/out" aryangh/omnibook-engine:0.1.0 omnibook init-quickstart /out
+docker compose up -d --wait
+docker compose run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
+```
+
+PowerShell equivalent:
+
+```powershell
+New-Item -ItemType Directory omnibook-quickstart -ErrorAction Stop | Out-Null; Set-Location omnibook-quickstart
+$out = (Get-Location).Path -replace '\\', '/'
+docker run --rm -v "${out}:/out" aryangh/omnibook-engine:0.1.0 omnibook init-quickstart /out
+docker compose up -d --wait
+docker compose run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
+```
+
+`omnibook init-quickstart <output-dir> [--image <image-ref>]` prepares a new or existing completely
+empty directory for a disposable local trial (14-day self-signed certificates, not for production).
+It copies `deploy/postgres/*`, `deploy/nginx/nginx.conf` and `scripts/bootstrap_roles.sql` from the
+image into the directory, renders `compose.yaml` from the repository template without `build: .`
+for `api` and `migrate` using `${OMNIBOOK_IMAGE:-<image-ref>}`, generates disposable credentials,
+JWT keys and TLS certificates in `<output-dir>/secrets`, and writes `.env` directly beside
+`compose.yaml` with `OMNIBOOK_SECRET_FILES=./secrets`. Compose loads that `.env` automatically, so
+neither `--env-file` nor `--no-build` is needed. The default image reference is
+`aryangh/omnibook-engine:0.1.0`; pass `--image` or set `OMNIBOOK_IMAGE` to use another image.
+
+The command refuses non-empty directories (including directories containing `.git` or previous
+files) and symbolic links without overwriting anything. Files are created atomically with
+`O_CREAT|O_EXCL|O_NOFOLLOW`, partial output is removed on error, and initialization does not depend
+on `/etc/passwd`, `Path.home()` or `getpass.getuser()`, so `--user "$(id -u):$(id -g)"` works in a
+Linux container. It does not print secrets. The private directory protects host access; files are
+readable for individual unprivileged container secret mounts. On Windows, restrict the directory
+ACL.
+
+Then open Swagger UI at `https://localhost:8443/docs` (API at `https://localhost:8443`, OpenAPI at
+`https://localhost:8443/openapi.json`) and trust `<output-dir>/secrets/ca_cert`, or accept the
+browser warning for local testing only. Do not disable certificate verification. Stop local
+services with `docker compose stop`; follow logs with `docker compose logs -f api`. Preserve the
+database volume when it contains useful data, and maintain verified PostgreSQL backups and test
+restoration before production deployment.
+
+### Repository-based local secrets (`create-dev-secrets`)
+
 Choose a new directory under an existing private parent, outside version control, and set
 `PRIVATE_DIRECTORY` to that path:
 
@@ -36,12 +85,14 @@ export PRIVATE_DIRECTORY=../omnibook-secrets
 uv run --frozen omnibook create-dev-secrets "$PRIVATE_DIRECTORY"
 ```
 
-The same command is available inside the container image, so a Docker-only setup can run
+The same command is available inside the container image, so a Docker-only setup with a repository
+checkout can run
 `docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/$PRIVATE_DIRECTORY:/secrets" <image> omnibook create-dev-secrets /secrets --env-secret-dir "$(pwd)/$PRIVATE_DIRECTORY"`
 after creating the empty directory with `mkdir -p "$PRIVATE_DIRECTORY"`. The compatibility script
 `scripts/create_development_secrets.py` remains a wrapper around the same implementation.
 `--env-secret-dir` selects the host path written to `OMNIBOOK_SECRET_FILES` in `.env`; it defaults
-to the output directory.
+to the output directory. This command creates only the credential/certificate files and `.env`; it
+does not copy deployment files or render `compose.yaml`.
 
 This creates separate random credentials and 14-day certificates for `db` and loopback HTTPS, with a disposable CA, and writes a ready-to-use `.env` file beside them. The command accepts a new directory or an existing empty directory (for example a Docker bind-mount target). It refuses non-empty directories, existing target files and symbolic links without overwriting anything, and removes partially created files on error. It does not print secrets. The private directory protects host access; files are readable for individual unprivileged container secret mounts. On Windows, restrict the directory ACL. These certificates and credentials are for disposable development only.
 
@@ -53,7 +104,7 @@ docker compose --env-file "$PRIVATE_DIRECTORY/.env" run --rm migrate omnibook cr
 curl --cacert "$PRIVATE_DIRECTORY/ca_cert" https://localhost:8443/health/ready
 ```
 
-With the generated `.env`, the API is at `https://localhost:8443` and Swagger UI is at `https://localhost:8443/docs`. Stop local services with `docker compose --env-file "$PRIVATE_DIRECTORY/.env" stop`; follow logs with `docker compose --env-file "$PRIVATE_DIRECTORY/.env" logs -f api`. Preserve the database volume when it contains useful data. Maintain verified PostgreSQL backups and test restoration before production deployment.
+With the generated `.env`, the API is at `https://localhost:8443` and Swagger UI is at `https://localhost:8443/docs`. Stop local services with `docker compose --env-file "$PRIVATE_DIRECTORY/.env" stop`; follow logs with `docker compose --env-file "$PRIVATE_DIRECTORY/.env" logs -f api`.
 
 ## Repeatable deployment verification
 
@@ -68,6 +119,8 @@ The checker builds the current Dockerfile, then generates disposable credentials
 The same isolated PostgreSQL instance produces a custom-format `pg_dump` backup and restores it into a new database. Authentication and tenant-scoped queries run through the runtime login in the restored database; booking snapshots, audit events, the administrator's session state and invitation state must match the original. This checks the application's schema and data restoration, including database functions, policies and grants. Production restoration to a new PostgreSQL instance also requires separately managed login/group roles, credentials, certificates and server configuration; database dumps do not include those cluster-level settings.
 
 The checker always attempts to stop its services and verifies that no project containers remain running. It preserves logs, the backup and stopped volumes for inspection. The output directory contains disposable secrets and must remain private. It refuses to reuse an existing output directory. These checks create synthetic data and do not use an existing application's database.
+
+In addition to the repository Compose checks, the checker exercises the zero-clone quickstart flow in a new temporary completely empty directory outside the repository. It runs the built image's `omnibook init-quickstart /out --image <image>` through `docker run --rm`, then runs `docker compose up -d --wait` in that directory without `--env-file` or `--no-build`, creates a tenant with `omnibook create-tenant`, and verifies `/health/ready` over loopback HTTPS using the generated CA. It stops that Compose project and verifies that no containers remain running.
 
 To verify a published loopback HTTPS endpoint as well, choose a free port:
 
