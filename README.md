@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/logo.png" alt="OmniBook Engine" width="400">
+  <img src="docs/assets/logo.png" alt="OmniBook Engine">
 </p>
 
 # OmniBook Engine
