@@ -192,6 +192,21 @@ def _free_loopback_port() -> int:
         return int(probe.getsockname()[1])
 
 
+def _last_json_object(log_path: Path) -> dict:
+    """Read the final JSON object printed by a container command, ignoring Compose progress."""
+    for line in reversed(log_path.read_text(encoding="utf8").splitlines()):
+        candidate = line.strip()
+        if not candidate.startswith("{"):
+            continue
+        try:
+            value = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            return value
+    raise RuntimeError(f"No JSON result found in {log_path.name}")
+
+
 def check(directory: Path, context: str | None = None, https_port: int | None = None) -> None:
     root = Path(__file__).resolve().parents[1]
     directory.mkdir(mode=0o700, parents=False, exist_ok=False)
@@ -454,7 +469,7 @@ def check(directory: Path, context: str | None = None, https_port: int | None = 
                 }
             ),
         )
-        tenant = json.loads((directory / "provision.log").read_text(encoding="utf8"))
+        tenant = _last_json_object(directory / "provision.log")
         run(
             "start",
             compose + ["up", "--no-build", "-d", "--wait", "--wait-timeout", "180"],

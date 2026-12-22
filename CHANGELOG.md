@@ -16,6 +16,8 @@
 
 ### Fixed
 
+- Keep OpenAPI error descriptions explicit so generated contracts are identical on Python 3.12 and 3.13; Python 3.13 changed the default phrases for HTTP 413 and 422.
+- Parse the provisioning JSON from the final log line during deployment verification so Docker Compose lifecycle output cannot break the check.
 - Forward the real client address from Nginx and restrict Uvicorn proxy-header trust to the fixed internal proxy address, giving each client an independent authentication rate budget and ignoring forged headers from untrusted senders.
 - Reject customer/provider contact ownership reassignment in PATCH and service updates, and validate both previous and new owners in the deferred SQL invariant.
 - Re-enable test triggers in `finally` during large-tenant seeding so failed tests cannot leave the schema without triggers.
@@ -42,6 +44,7 @@
 
 - Pin the local mise Python and uv toolchain and preserve the selected Python version in the CI matrix.
 - Add `.editorconfig`, Dependabot configuration and a non-overwriting local JWT key generator.
+- Update the GitHub Actions pins to Node.js 24 releases and ignore SQLAlchemy 2.1 updates outside the pinned `2.0` compatibility range.
 
 Migration `0003`, `0004` and `0005` are forward-only. The legacy membership POST remains available as a deprecated operation returning 422 with an invitation requirement. Package version remains `0.1.0`.
 

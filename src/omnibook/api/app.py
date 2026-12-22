@@ -3,6 +3,7 @@
 import logging
 import os
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -25,6 +26,37 @@ from .settings import Settings
 from .tokens import TokenManager
 
 logger = logging.getLogger(__name__)
+
+# Keep OpenAPI error descriptions stable across Python versions; http.client.responses
+# phrases changed for 413 and 422 in Python 3.13.
+ERROR_DESCRIPTIONS = {
+    400: "Bad Request",
+    401: "Unauthorized",
+    403: "Forbidden",
+    404: "Not Found",
+    409: "Conflict",
+    413: "Request Entity Too Large",
+    415: "Unsupported Media Type",
+    422: "Unprocessable Entity",
+    429: "Too Many Requests",
+    500: "Internal Server Error",
+    503: "Service Unavailable",
+}
+
+
+class _StableOpenAPIFastAPI(FastAPI):
+    def openapi(self) -> dict[str, Any]:
+        schema = super().openapi()
+        for path_item in schema.get("paths", {}).values():
+            for operation in path_item.values():
+                if not isinstance(operation, dict):
+                    continue
+                responses = operation.get("responses", {})
+                for status, description in ERROR_DESCRIPTIONS.items():
+                    response = responses.get(str(status))
+                    if isinstance(response, dict):
+                        response["description"] = description
+        return schema
 
 
 def error_response(
@@ -68,7 +100,7 @@ def create_app(settings: Settings | None = None, *, engine: Engine | None = None
             if own_engine:
                 engine.dispose()
 
-    app = FastAPI(
+    app = _StableOpenAPIFastAPI(
         title="OmniBook Engine",
         version="0.1.0",
         lifespan=lifespan,
