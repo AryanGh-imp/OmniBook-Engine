@@ -3,7 +3,7 @@
 This document prepares a release; it does not publish one. Creating a tag, a GitHub release, a
 package on a registry or a production deployment requires explicit owner approval.
 
-## Current release candidate
+## Release 0.1.0
 
 | Item | Value |
 | --- | --- |
@@ -13,18 +13,18 @@ package on a registry or a production deployment requires explicit owner approva
 | Database | PostgreSQL 17 |
 | License | MIT |
 
-`0.1.0` is the proposed first public pre-1.0 release. Do not change the version without an
+`0.1.0` is the first public pre-1.0 release. Do not change the version without an
 explicit compatibility decision. The package name `omnibook-engine` was not present on PyPI
 when the pre-release audit checked it; recheck immediately before any publication.
 
-## Release notes (draft)
+## Release notes
 
 OmniBook Engine is a tenant-aware booking backend with PostgreSQL row-level security, composite
 tenant keys, configurable fields and forms, calendar-based availability, atomic booking history,
 Argon2id passwords, RS256 access tokens, rotating refresh credentials and administrator-issued
 invitations.
 
-The release candidate includes:
+The release includes:
 
 - SQLAlchemy 2.0 models and Alembic migrations `0001` through `0005`.
 - FastAPI/Pydantic HTTP API under `/v1`.
@@ -190,7 +190,7 @@ development with `uv` and `--env-file`.
 ## Breaking and compatibility notes
 
 This is the first public release, so there is no previously published API compatibility promise.
-Within the candidate:
+Within the release:
 
 - The legacy `POST /v1/memberships` operation is deprecated and returns `422`; use invitation
   acceptance.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 — 2026-12-22
 
 ### Added
 
@@ -34,6 +34,7 @@
 ### Documentation
 
 - Rewrite the README around local setup, configuration, API examples, Docker deployment, testing and troubleshooting.
+- Display the README logo at its natural size so the project artwork is clearly visible.
 - Add the security policy, Contributor Covenant code of conduct, release and upgrade guide, issue templates and pull-request checklist.
 - Document migration `0004` and the active-business runtime boundary.
 

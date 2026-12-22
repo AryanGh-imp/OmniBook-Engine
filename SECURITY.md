@@ -8,7 +8,7 @@ repository and must not receive database credentials.
 
 | Version | Supported |
 | --- | --- |
-| `0.1.x` | Security fixes are applied to the latest `0.1.x` release candidate |
+| `0.1.x` | Security fixes are applied to the latest `0.1.x` release |
 | Older or unreleased versions | Not supported |
 
 This is a pre-1.0 project. There is no long-term-support branch and no compatibility guarantee
