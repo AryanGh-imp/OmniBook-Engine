@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OmniBook Engine",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "paths": {
     "/health/live": {
@@ -2013,6 +2013,100 @@
           }
         ],
         "parameters": [
+          {
+            "name": "start_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start From"
+            }
+          },
+          {
+            "name": "start_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start To"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "CONFIRMED",
+                    "COMPLETED",
+                    "NO_SHOW",
+                    "CANCELLED_BY_CUSTOMER",
+                    "CANCELLED_BY_PROVIDER"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "resource_service_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "gt": 0,
+                  "lt": 9223372036854775808
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource Service Id"
+            }
+          },
+          {
+            "name": "customer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "gt": 0,
+                  "lt": 9223372036854775808
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Id"
+            }
+          },
           {
             "name": "limit",
             "in": "query",
@@ -7099,6 +7193,24 @@
               "default": "",
               "title": "After Key"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive search; trimmed and limited to 100 characters",
+              "title": "Q"
+            },
+            "description": "Case-insensitive search; trimmed and limited to 100 characters"
           }
         ],
         "responses": {
@@ -16133,6 +16245,7 @@
             "title": "Next Cursor"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "items"
@@ -18180,6 +18293,19 @@
               "INACTIVE"
             ],
             "title": "Status"
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Username"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
           }
         },
         "additionalProperties": false,
@@ -18188,7 +18314,9 @@
           "id",
           "user_id",
           "supervisor_membership_id",
-          "status"
+          "status",
+          "username",
+          "roles"
         ],
         "title": "MembershipView"
       },

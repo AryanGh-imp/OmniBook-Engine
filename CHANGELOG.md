@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 — 2026-12-31
+
+### Added
+
+- Add optional filters to `GET /v1/appointments`: `start_from` and `start_to` (offset-aware ISO 8601 instants over `start_at`, inclusive), `status`, `resource_service_id` and `customer_id`. Filters compose with the existing `limit`/`after` id-ordered cursor pagination under RLS; reversed time bounds return a controlled `422`.
+- Include `username` and alphabetically sorted `roles` in administrator-only `MembershipView` responses for `GET /v1/memberships` and `GET /v1/memberships/{id}`.
+- Add optional `q` search to `GET /v1/customers` for case-insensitive matching against `membership_code`, `first_name` and `last_name`; input is trimmed, limited to 100 characters, and SQL wildcard characters are escaped literally.
+- Add migration `0006` enabling row-level security on global `Users` for the runtime role: administrators can read only `id` and `username` of users belonging to the active tenant; `password_hash` and foreign users remain inaccessible.
+
+### Changed
+
+- Bump package, API, quickstart default image, documentation and OpenAPI contract to `0.2.0` (migration head `0006`).
+- Add PostgreSQL/HTTPX regressions for filtered pagination, tenant isolation of the membership directory, customer search escaping/RLS and a real upgrade from `0001` to head.
+
+### Security
+
+- Membership directory reads remain administrator-only at the HTTP layer and are additionally constrained by tenant-membership RLS at the database boundary; no user password or status columns are exposed.
+
 ## 0.1.0 — 2026-12-22
 
 ### Added
@@ -46,9 +64,9 @@
 - Add `.editorconfig`, Dependabot configuration and a non-overwriting local JWT key generator.
 - Update the GitHub Actions pins to Node.js 24 releases and ignore SQLAlchemy 2.1 updates outside the pinned `2.0` compatibility range.
 
-Migration `0003`, `0004` and `0005` are forward-only. The legacy membership POST remains available as a deprecated operation returning 422 with an invitation requirement. Package version remains `0.1.0`.
+Migration `0003`, `0004`, `0005` and `0006` are forward-only. The legacy membership POST remains available as a deprecated operation returning 422 with an invitation requirement.
 
-## 0.2.0 (planned)
+## 0.3.0 (planned)
 
 ### Medium
 

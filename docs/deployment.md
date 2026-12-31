@@ -35,7 +35,7 @@ empty directory:
 
 ```sh
 mkdir omnibook-quickstart && cd omnibook-quickstart
-docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/out" aryangh/omnibook-engine:0.1.0 omnibook init-quickstart /out
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/out" aryangh/omnibook-engine:0.2.0 omnibook init-quickstart /out
 docker compose up -d --wait
 docker compose run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
 ```
@@ -45,7 +45,7 @@ PowerShell equivalent:
 ```powershell
 New-Item -ItemType Directory omnibook-quickstart -ErrorAction Stop | Out-Null; Set-Location omnibook-quickstart
 $out = (Get-Location).Path -replace '\\', '/'
-docker run --rm -v "${out}:/out" aryangh/omnibook-engine:0.1.0 omnibook init-quickstart /out
+docker run --rm -v "${out}:/out" aryangh/omnibook-engine:0.2.0 omnibook init-quickstart /out
 docker compose up -d --wait
 docker compose run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
 ```
@@ -58,7 +58,7 @@ for `api` and `migrate` using `${OMNIBOOK_IMAGE:-<image-ref>}`, generates dispos
 JWT keys and TLS certificates in `<output-dir>/secrets`, and writes `.env` directly beside
 `compose.yaml` with `OMNIBOOK_SECRET_FILES=./secrets`. Compose loads that `.env` automatically, so
 neither `--env-file` nor `--no-build` is needed. The default image reference is
-`aryangh/omnibook-engine:0.1.0`; pass `--image` or set `OMNIBOOK_IMAGE` to use another image.
+`aryangh/omnibook-engine:0.2.0`; pass `--image` or set `OMNIBOOK_IMAGE` to use another image.
 
 The command refuses non-empty directories (including directories containing `.git` or previous
 files) and symbolic links without overwriting anything. Files are created atomically with
@@ -134,7 +134,7 @@ uv run --frozen python scripts/check_deployment.py "$PRIVATE_PARENT/host-check" 
 
 The API uses a nonroot user, a read-only root filesystem, dropped capabilities, a bounded connection pool, concurrency and process limits, and graceful shutdown. It uses one worker by default. Nginx runs without root, applies TLS, body/header/time limits, IP request/connection limits, and HSTS. Login uses a 5-request/minute IP budget with a burst of 5; refresh, invitation acceptance and password changes share a 10-request/minute IP budget with a burst of 10. Application authentication limits also apply. Access logs are disabled to avoid storing tokens and query data. Nginx does not retry state-changing requests upstream. The proxy and API share a dedicated `gateway` bridge subnet (`10.213.250.0/24`) with the proxy fixed at `10.213.250.10`; Nginx overwrites `X-Forwarded-For` with `$remote_addr` and the API runs Uvicorn with `--proxy-headers` and `FORWARDED_ALLOW_IPS=10.213.250.10` (the image default is `127.0.0.1`), so client-IP rate limits work per real client while direct callers outside that trusted proxy cannot forge the header. If another proxy, load balancer or CDN is placed in front, or the gateway subnet is changed, update both the proxy address and the forwarded-allow-ips value deliberately; do not use wildcard trust and keep the API port unpublished.
 
-Before upgrading an existing deployment, preserve and verify a backup, run the migration service and restart API workers together. Revision `0003` preserves domain data and active sessions, revokes existing sessions tied to inactive identities or businesses, and prevents generic membership creation or account reassignment. Revision `0004` makes an active business part of the runtime tenant check, so an inactive business cannot continue through a service transaction even if a worker still holds an older principal. Revision `0005` replaces the deferred full-tenant invariant scan with row-scoped, index-backed checks and adds two query indexes without rewriting existing rows; schedule the migration window according to table size. Review clients that use the deprecated membership POST and migrate them to invitation acceptance. Reactivating an identity requires a fresh login. Revision `0002` preserves domain data but requires clients to log in again because earlier access tokens lack persistent session records. Set `OMNIBOOK_SESSION_SECONDS` and `OMNIBOOK_INVITATION_SECONDS` through API configuration if the defaults do not fit the deployment; see the bounds in [API settings](api.md#running-the-server).
+Before upgrading an existing deployment, preserve and verify a backup, run the migration service and restart API workers together. Revision `0003` preserves domain data and active sessions, revokes existing sessions tied to inactive identities or businesses, and prevents generic membership creation or account reassignment. Revision `0004` makes an active business part of the runtime tenant check, so an inactive business cannot continue through a service transaction even if a worker still holds an older principal. Revision `0005` replaces the deferred full-tenant invariant scan with row-scoped, index-backed checks and adds two query indexes without rewriting existing rows; schedule the migration window according to table size. Revision `0006` enables row-level security on `Users` and grants the runtime role only `id` and `username`, limited to active-tenant members when the caller is an administrator; it preserves existing users, sessions and domain data. Review clients that use the deprecated membership POST and migrate them to invitation acceptance. Reactivating an identity requires a fresh login. Revision `0002` preserves domain data but requires clients to log in again because earlier access tokens lack persistent session records. Set `OMNIBOOK_SESSION_SECONDS` and `OMNIBOOK_INVITATION_SECONDS` through API configuration if the defaults do not fit the deployment; see the bounds in [API settings](api.md#running-the-server).
 
 Review worker capacity, aggregate login budgets, distributed throttling, key rotation, monitoring, backup storage, production certificate renewal, UI origins and the deployment domain before exposing the service. The repository does not select those organization-specific policies automatically. See the [release and upgrade guide](release.md) for backup, recovery and publication conditions.
 

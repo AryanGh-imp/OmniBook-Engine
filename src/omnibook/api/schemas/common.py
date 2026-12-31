@@ -1,5 +1,6 @@
 """Reusable HTTP field constraints and strict write contracts."""
 
+import re
 from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Any, ClassVar, Self
@@ -63,6 +64,20 @@ def date_value(value: object) -> date:
 
 
 Day = Annotated[date, BeforeValidator(date_value)]
+
+
+def query_identifier(value: object) -> int:
+    if not isinstance(value, str) or not re.fullmatch(r"[1-9][0-9]{0,18}", value):
+        raise ValueError("Positive decimal integer identifier required")
+    result = int(value)
+    if result >= 2**63:
+        raise ValueError("Identifier is outside the PostgreSQL bigint range")
+    return result
+
+
+QueryIdentifier = Annotated[
+    int, BeforeValidator(query_identifier), Field(strict=True, gt=0, lt=2**63)
+]
 
 
 def civil_clock(value: time) -> time:

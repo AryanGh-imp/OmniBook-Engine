@@ -8,9 +8,59 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..db import models as m
-from ..db.session import lock_write
+from ..db.session import Principal, lock_write
 from ..domain import CONTRACT, DomainError, amount, custom_input, fields, json_object
 from ._queries import _lock_booking, _tenant_record, get_record
+
+
+def list_appointments(
+    session: Session,
+    *,
+    after: int = 0,
+    limit: int = 50,
+    start_from: datetime | None = None,
+    start_to: datetime | None = None,
+    status: str | None = None,
+    resource_service_id: int | None = None,
+    customer_id: int | None = None,
+) -> tuple[list[m.Appointments], int | None]:
+    """Return one stable id-ordered appointment page after applying optional filters."""
+    principal = session.info.get("principal")
+    if not isinstance(principal, Principal):
+        raise PermissionError("Use a verified tenant transaction")
+    bounds: dict[str, datetime] = {}
+    for name, value in (("start_from", start_from), ("start_to", start_to)):
+        if value is None:
+            continue
+        if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+            raise DomainError("Timezone-aware start filter required")
+        try:
+            bounds[name] = value.astimezone(timezone.utc)
+        except (OverflowError, ValueError):
+            raise DomainError("Filter time is outside the supported datetime range") from None
+    if (
+        "start_from" in bounds
+        and "start_to" in bounds
+        and bounds["start_from"] > bounds["start_to"]
+    ):
+        raise DomainError("start_from must not be after start_to")
+    query = select(m.Appointments).where(
+        m.Appointments.tenant_id == principal.tenant_id,
+        m.Appointments.id > after,
+    )
+    if "start_from" in bounds:
+        query = query.where(m.Appointments.start_at >= bounds["start_from"])
+    if "start_to" in bounds:
+        query = query.where(m.Appointments.start_at <= bounds["start_to"])
+    if status is not None:
+        query = query.where(m.Appointments.status == status)
+    if resource_service_id is not None:
+        query = query.where(m.Appointments.resource_service_id == resource_service_id)
+    if customer_id is not None:
+        query = query.where(m.Appointments.customer_id == customer_id)
+    rows = list(session.scalars(query.order_by(m.Appointments.id).limit(limit + 1)))
+    next_cursor = rows[limit - 1].id if len(rows) > limit else None
+    return rows[:limit], next_cursor
 
 
 def book(

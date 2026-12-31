@@ -54,6 +54,11 @@ class BookingView(DTO):
     replaces_appointment_id: Identifier | None
 
 
+class BookingViewPage(DTO):
+    items: list[BookingView]
+    next_cursor: int | str | None = None
+
+
 class EventView(DTO):
     id: Identifier
     appointment_id: Identifier

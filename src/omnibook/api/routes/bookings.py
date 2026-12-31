@@ -12,19 +12,69 @@ from ..dependencies import Verified
 from ..schemas.bookings import (
     BookingCreate,
     BookingReschedule,
+    BookingStatus,
     BookingTransition,
     BookingView,
+    BookingViewPage,
     EventView,
     ResourceCreate,
 )
 from ..schemas.catalog import ResourceView
-from ..schemas.common import Day
-from .records import RecordId, record_router
+from ..schemas.common import Day, Instant, QueryIdentifier
+from .records import RecordId
 
 router = APIRouter(tags=["bookings"])
-router.include_router(
-    record_router("appointments", m.Appointments, None, None, BookingView, allow_delete=False)
+
+
+@router.get(
+    "/appointments",
+    response_model=BookingViewPage,
+    tags=["appointments"],
+    name="appointments_list",
 )
+def appointments_list(
+    request: Request,
+    identity: Verified,
+    start_from: Instant | None = None,
+    start_to: Instant | None = None,
+    status: BookingStatus | None = None,
+    resource_service_id: QueryIdentifier | None = None,
+    customer_id: QueryIdentifier | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    after: Annotated[int, Query(ge=0, lt=2**63)] = 0,
+    after_key: Annotated[str, Query(max_length=2048)] = "",
+) -> BookingViewPage:
+    del after_key  # Kept for backward compatibility with the generic list contract.
+    with transaction(request.app.state.engine, identity) as session:
+        rows, next_cursor = services.list_appointments(
+            session,
+            after=after,
+            limit=limit,
+            start_from=start_from,
+            start_to=start_to,
+            status=status,
+            resource_service_id=resource_service_id,
+            customer_id=customer_id,
+        )
+        page = BookingViewPage(
+            items=[BookingView.model_validate(row) for row in rows],
+            next_cursor=next_cursor,
+        )
+    return page
+
+
+@router.get(
+    "/appointments/{identifier}",
+    response_model=BookingView,
+    tags=["appointments"],
+    name="appointments_get",
+)
+def appointments_get(identifier: RecordId, request: Request, identity: Verified) -> BookingView:
+    with transaction(request.app.state.engine, identity) as session:
+        result = BookingView.model_validate(
+            services.get_record(session, m.Appointments, identifier)
+        )
+    return result
 
 
 @router.post("/appointments", response_model=BookingView, status_code=201)

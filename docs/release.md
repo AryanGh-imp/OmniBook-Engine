@@ -3,19 +3,21 @@
 This document prepares a release; it does not publish one. Creating a tag, a GitHub release, a
 package on a registry or a production deployment requires explicit owner approval.
 
-## Release 0.1.0
+## Release 0.2.0
 
 | Item | Value |
 | --- | --- |
-| Package and API version | `0.1.0` |
-| Migration head | `0005` |
+| Package and API version | `0.2.0` |
+| Migration head | `0006` |
 | Supported Python | 3.12 and 3.13 |
 | Database | PostgreSQL 17 |
 | License | MIT |
 
-`0.1.0` is the first public pre-1.0 release. Do not change the version without an
-explicit compatibility decision. The package name `omnibook-engine` was not present on PyPI
-when the pre-release audit checked it; recheck immediately before any publication.
+`0.2.0` is a backward-compatible UI-readiness release on top of `0.1.0`. It adds optional
+appointment list filters, administrator-visible membership usernames and role codes, and
+case-insensitive customer search without breaking the existing `/v1` contract. Do not change the
+version without an explicit compatibility decision. The package name `omnibook-engine` was not
+present on PyPI when the pre-release audit checked it; recheck immediately before any publication.
 
 ## Release notes
 
@@ -26,11 +28,13 @@ invitations.
 
 The release includes:
 
-- SQLAlchemy 2.0 models and Alembic migrations `0001` through `0005`.
+- SQLAlchemy 2.0 models and Alembic migrations `0001` through `0006`.
 - FastAPI/Pydantic HTTP API under `/v1`.
 - Persistent, revocable sessions with refresh rotation and replay detection.
 - Invitation-only account onboarding and operator password recovery.
 - PostgreSQL access boundaries, append-only appointment history and deferred constraints.
+- UI-facing read contract additions: filtered appointment pagination, administrator-only membership
+  directory usernames/roles and escaped case-insensitive customer search.
 - Docker Compose deployment with PostgreSQL TLS, a one-shot migration service, a non-root API
   and a non-root Nginx TLS proxy.
 - HTTPX/PostgreSQL integration tests, Ruff, mypy, package builds and OpenAPI parity checks.
@@ -47,6 +51,7 @@ downgrade is intentionally unsupported.
 | `0003` | Invitation-only membership creation, administrator-only profile links, permanent session revocation on deactivation and the provider booking projection |
 | `0004` | Runtime tenant access also requires the business itself to be active |
 | `0005` | Deferred invariant checks validate changed rows and indexed lookups instead of scanning all tenant history on every write |
+| `0006` | Enable row-level security on global `Users` for the runtime role, allowing administrators to read only usernames of members of the active tenant; no password or other user columns are granted |
 
 Upgrade from an older deployment:
 
@@ -63,7 +68,9 @@ sessions already associated with inactive identities or businesses. Revision `00
 inactive business unusable through a runtime transaction even if an old principal is still in
 memory. Reactivation requires a fresh login; it does not restore revoked credentials. Revision
 `0005` preserves every invariant while replacing the deferred full-tenant scan with row-scoped,
-index-backed checks and two query indexes; it does not rewrite existing data.
+index-backed checks and two query indexes; it does not rewrite existing data. Revision `0006`
+adds a tenant-membership RLS policy on `Users` and grants the runtime role only the `id` and
+`username` columns; existing credentials and domain data are preserved.
 
 ## Backup and restore
 
@@ -121,7 +128,7 @@ TLS certificates, a real secret manager and a tested renewal process for product
 
 Publishing an image is a release action and requires the same explicit owner approval as a tag or
 package release. Authenticate to Docker Hub first, then build and push the approved release tags
-(`0.1.0` and `latest`) from the final commit.
+(`0.2.0` and `latest`) from the final commit.
 
 Multi-architecture build (Linux amd64 and arm64) using Buildx:
 
@@ -129,7 +136,7 @@ Multi-architecture build (Linux amd64 and arm64) using Buildx:
 export DOCKERHUB_USER=aryangh
 docker buildx build \
   --platform linux/amd64,linux/arm64 \
-  --tag "$DOCKERHUB_USER/omnibook-engine:0.1.0" \
+  --tag "$DOCKERHUB_USER/omnibook-engine:0.2.0" \
   --tag "$DOCKERHUB_USER/omnibook-engine:latest" \
   --push .
 ```
@@ -139,7 +146,7 @@ Single-architecture build (for example amd64 only):
 ```sh
 docker buildx build \
   --platform linux/amd64 \
-  --tag "$DOCKERHUB_USER/omnibook-engine:0.1.0" \
+  --tag "$DOCKERHUB_USER/omnibook-engine:0.2.0" \
   --tag "$DOCKERHUB_USER/omnibook-engine:latest" \
   --push .
 ```
@@ -148,9 +155,9 @@ Alternatively, use the classic builder and push the tags separately:
 
 ```sh
 docker build \
-  --tag "$DOCKERHUB_USER/omnibook-engine:0.1.0" \
+  --tag "$DOCKERHUB_USER/omnibook-engine:0.2.0" \
   --tag "$DOCKERHUB_USER/omnibook-engine:latest" .
-docker push "$DOCKERHUB_USER/omnibook-engine:0.1.0"
+docker push "$DOCKERHUB_USER/omnibook-engine:0.2.0"
 docker push "$DOCKERHUB_USER/omnibook-engine:latest"
 ```
 
@@ -160,7 +167,7 @@ needed, with no repository clone, Git, Python or uv. Run these four commands in 
 
 ```sh
 mkdir omnibook-quickstart && cd omnibook-quickstart
-docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/out" "$DOCKERHUB_USER/omnibook-engine:0.1.0" omnibook init-quickstart /out --image "$DOCKERHUB_USER/omnibook-engine:0.1.0"
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/out" "$DOCKERHUB_USER/omnibook-engine:0.2.0" omnibook init-quickstart /out --image "$DOCKERHUB_USER/omnibook-engine:0.2.0"
 docker compose up -d --wait
 docker compose run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
 ```
@@ -171,7 +178,7 @@ PowerShell equivalent:
 $env:DOCKERHUB_USER = 'aryangh'
 New-Item -ItemType Directory omnibook-quickstart -ErrorAction Stop | Out-Null; Set-Location omnibook-quickstart
 $out = (Get-Location).Path -replace '\\', '/'
-docker run --rm -v "${out}:/out" "$env:DOCKERHUB_USER/omnibook-engine:0.1.0" omnibook init-quickstart /out --image "$env:DOCKERHUB_USER/omnibook-engine:0.1.0"
+docker run --rm -v "${out}:/out" "$env:DOCKERHUB_USER/omnibook-engine:0.2.0" omnibook init-quickstart /out --image "$env:DOCKERHUB_USER/omnibook-engine:0.2.0"
 docker compose up -d --wait
 docker compose run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
 ```
@@ -183,7 +190,7 @@ non-empty directories and symlinks without overwriting anything. The generated `
 `/docs` for disposable local development; open Swagger UI at `https://localhost:8443/docs` and
 trust `omnibook-quickstart/secrets/ca_cert`. Keep docs disabled for production deployments and
 replace the generated certificates and credentials with managed production values. Use the pinned
-`0.1.0` tag for reproducible deployments; `latest` is a convenience tag and must point to the same
+`0.2.0` tag for reproducible deployments; `latest` is a convenience tag and must point to the same
 approved digest. The repository-checkout `create-dev-secrets` flow remains available for source
 development with `uv` and `--env-file`.
 
@@ -200,6 +207,8 @@ Within the release:
   refresh pair atomically.
 - The UI must obtain availability dates as exact `YYYY-MM-DD` values and booking instants with an
   explicit offset.
+- `0.2.0` changes are additive: appointment filters are optional, `q` is optional for customers,
+  and `MembershipView` keeps its existing fields while adding `username` and sorted `roles`.
 
 ## Publication checklist
 

@@ -1,10 +1,20 @@
 """The public resource allowlist is fixed here, never supplied by a caller."""
 
+from typing import Any
+
 from fastapi import APIRouter
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from ...db import models as m
+from ...services.memberships import membership_summaries
 from ..schemas import calendar, catalog, forms, profiles, tenancy
 from .records import record_router
+
+
+def _membership_views(session: Session, rows: list[Any]) -> list[BaseModel]:
+    summaries = membership_summaries(session, rows)
+    return [tenancy.MembershipView.model_validate(summary) for summary in summaries]
 
 
 def add_record_routes(router: APIRouter) -> None:
@@ -43,6 +53,11 @@ def add_record_routes(router: APIRouter) -> None:
             profiles.CustomerCreate,
             profiles.CustomerPatch,
             profiles.CustomerView,
+            search_fields=(
+                m.Customers.membership_code,
+                m.Customers.first_name,
+                m.Customers.last_name,
+            ),
         )
     )
     router.include_router(
@@ -145,5 +160,6 @@ def add_record_routes(router: APIRouter) -> None:
             tenancy.MembershipView,
             admin_only=True,
             allow_delete=False,
+            presenter=_membership_views,
         )
     )

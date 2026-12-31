@@ -25,6 +25,8 @@ class MembershipView(DTO):
     user_id: Identifier
     supervisor_membership_id: Identifier | None
     status: ActiveStatus
+    username: Text
+    roles: list[str]
 
 
 class TenantPatch(PatchDTO):

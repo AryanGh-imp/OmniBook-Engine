@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "omnibook-engine"
-version = "0.1.0"
+version = "0.2.0"
 description = "A flexible, multi-tenant booking engine built for all kinds of service businesses."
 readme = "README.md"
 license = "MIT"

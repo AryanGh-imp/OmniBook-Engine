@@ -67,7 +67,7 @@ def test_cli_initializes_completely_empty_directory(tmp_path: Path) -> None:
     repository_service = "    build: .\n    image: ${OMNIBOOK_IMAGE:-omnibook-engine:local}\n"
     expected = source.replace(
         repository_service,
-        "    image: ${OMNIBOOK_IMAGE:-aryangh/omnibook-engine:0.1.0}\n",
+        "    image: ${OMNIBOOK_IMAGE:-aryangh/omnibook-engine:0.2.0}\n",
     )
     assert compose_text == expected
     assert "build:" not in compose_text

@@ -34,6 +34,7 @@ def test_packaged_migration_environment():
         "access_boundaries.sql",
         "active_tenant_boundary.sql",
         "scoped_invariants.sql",
+        "ui_read_access.sql",
     }
 
 
@@ -43,7 +44,7 @@ def test_migration_idempotence_and_mapped_schema(engines):
     with owner.connect() as connection:
         assert (
             connection.scalar(text("SELECT version_num FROM omnibook_migrations.alembic_version"))
-            == "0005"
+            == "0006"
         )
         deployed = inspect(connection)
         assert set(deployed.get_table_names(schema="omnibook")) == {
@@ -193,3 +194,70 @@ def test_metadata_comparison_detects_a_changed_sequence(engines):
             )
         finally:
             operation.rollback()
+
+
+def test_real_upgrade_from_0001_to_head_preserves_data_and_secures_membership_directory(engines):
+    owner, runtime, _ = engines
+    with owner.begin() as connection:
+        connection.execute(text("SET LOCAL ROLE omnibook_owner"))
+        connection.execute(text("DROP SCHEMA IF EXISTS omnibook CASCADE"))
+        connection.execute(text("DROP SCHEMA IF EXISTS omnibook_migrations CASCADE"))
+    try:
+        upgrade(owner, "0001")
+        with owner.connect() as connection:
+            assert (
+                connection.scalar(
+                    text("SELECT version_num FROM omnibook_migrations.alembic_version")
+                )
+                == "0001"
+            )
+        password = "Upgrade-" + secrets.token_urlsafe(24)
+        first_tenant = provision_tenant(
+            owner,
+            name="Legacy One",
+            timezone="UTC",
+            industry_key="general",
+            admin_username="legacy_one",
+            admin_password=password,
+        )
+        second_tenant = provision_tenant(
+            owner,
+            name="Legacy Two",
+            timezone="UTC",
+            industry_key="general",
+            admin_username="legacy_two",
+            admin_password=password,
+        )
+        with owner.begin() as connection:
+            connection.execute(text("SET LOCAL ROLE omnibook_owner"))
+            connection.execute(
+                text(
+                    'INSERT INTO omnibook."Services"(tenant_id,title,duration_minutes,buffer_time_minutes,base_price,currency) '
+                    "VALUES(:tenant,'Preserved service',30,0,15.00,'USD')"
+                ),
+                {"tenant": first_tenant},
+            )
+        upgrade(owner)
+        with owner.connect() as connection:
+            assert (
+                connection.scalar(
+                    text("SELECT version_num FROM omnibook_migrations.alembic_version")
+                )
+                == "0006"
+            )
+        first_admin = authenticate(runtime, first_tenant, "legacy_one", password)
+        with transaction(runtime, first_admin) as session:
+            services = list(
+                session.scalars(select(m.Services).where(m.Services.tenant_id == first_tenant))
+            )
+            assert [service.title for service in services] == ["Preserved service"]
+            usernames = list(session.scalars(select(m.Users.username).order_by(m.Users.id)))
+            assert usernames == ["legacy_one"]
+            membership = session.scalars(select(m.TenantMemberships)).one()
+            assert membership.user_id == first_admin.user_id
+        second_admin = authenticate(runtime, second_tenant, "legacy_two", password)
+        with transaction(runtime, second_admin) as session:
+            usernames = list(session.scalars(select(m.Users.username).order_by(m.Users.id)))
+            assert usernames == ["legacy_two"]
+    finally:
+        upgrade(owner)

@@ -71,7 +71,7 @@ Database row policies enforce object and tenant access. The API selects resource
 | `/v1/auth/sessions`, `/v1/auth/sessions/{identifier}` | List and revoke the caller's business sessions |
 | `/v1/auth/logout`, `/v1/auth/logout-all` | Revoke current or all current-business sessions |
 | `/v1/auth/password` | Change the caller's global password and revoke all sessions |
-| `/v1/appointments` | List, get and create bookings |
+| `/v1/appointments` | List with optional filters (see below), get and create bookings |
 | `/v1/appointments/{id}/status` | Validated status transition |
 | `/v1/appointments/{id}/reschedule` | Atomic cancellation and replacement booking |
 | `/v1/appointments/{id}/events` | Read ordered booking history, bounded by `after` sequence and `limit` |
@@ -79,14 +79,22 @@ Database row policies enforce object and tenant access. The API selects resource
 | `/v1/categories`, `/v1/services`, `/v1/resource-services` | Tenant catalog CRUD |
 | `/v1/resources` | Atomic resource creation, read, update and deletion when unused |
 | `/v1/providers` | Read and update authorized provider profiles; create staff profiles with their resources |
-| `/v1/customers`, `/v1/customer-phones`, `/v1/customer-addresses`, `/v1/provider-phones` | Authorized profile and contact CRUD |
+| `/v1/customers`, `/v1/customer-phones`, `/v1/customer-addresses`, `/v1/provider-phones` | Authorized profile and contact CRUD; customer lists accept optional `q` search |
 | `/v1/weekly-schedules`, `/v1/schedule-breaks`, `/v1/schedule-exceptions` | Calendar CRUD, subject to protected-booking constraints |
 | `/v1/form-definitions`, `/v1/form-schemas`, `/v1/field-policies` | Form families, versioned definitions and field policy CRUD |
-| `/v1/memberships` | Administrator-only membership read and update; the deprecated POST returns 422 and requires invitation acceptance |
+| `/v1/memberships` | Administrator-only membership read and update (including `username` and sorted `roles`); the deprecated POST returns 422 and requires invitation acceptance |
 | `/v1/memberships/{id}/roles` | Administrator-only role assignment; DELETE includes the role code in the path |
 | `/v1/tenant`, `/v1/config` | Read current tenant settings; administrator-only patches |
 
 Record collections return `{items, next_cursor}`. Use `limit` (1–100, default 50) and `after` for numeric keyset pagination. Form families use `after_key` and their textual `schema_key`. New family keys use letters, digits, underscores, dots or hyphens, starting with a letter. A null cursor marks the end. Concurrent changes can affect later pages; pagination is not a database snapshot.
+
+### List filters and search (0.2.0)
+
+`GET /v1/appointments` accepts optional `start_from` and `start_to` as offset-aware ISO 8601 instants, plus `status`, `resource_service_id` and `customer_id`. Time bounds are inclusive over `start_at`. Results remain ordered by appointment `id` ascending and use the same `limit`/`after`/`next_cursor` contract, so filters compose with cursor pagination. `start_from > start_to` returns `422`. All filters remain subject to row-level security: customers see only their own appointments and providers only appointments on their own resources.
+
+`GET /v1/customers` accepts optional `q`: the value is trimmed, ignored when empty and limited to 100 characters after trimming (longer input returns `422`). Matching is case-insensitive against `membership_code`, `first_name` and `last_name`. SQL wildcard characters (`%`, `_`, `\`) are treated literally, not as wildcards. The cursor contract and RLS visibility are unchanged.
+
+`MembershipView` returned by administrator-only `GET /v1/memberships` and `GET /v1/memberships/{id}` includes `username` and `roles` (alphabetically sorted role codes) in addition to the existing fields. No password hash or unrelated global user information is returned. The `Users` table has row-level security and the runtime role is granted only `id` and `username`, visible only to an active administrator for users who are members of the active tenant.
 
 JSON IDs must be positive bigint integers; boolean, floating and string IDs are rejected. Numeric path IDs require canonical positive decimal text. Monetary inputs are exact decimal strings with at most two fractional digits; monetary outputs are strings. Booking instants require offsets. Schedule weekday numbers follow the domain calendar: Saturday=0, Sunday=1, Monday=2, Tuesday=3, Wednesday=4, Thursday=5, Friday=6. Schedule times are civil clock values without offsets; dates and calendar interpretation use the tenant's IANA zone. JSON must have unique object keys, finite numbers, bounded bodies and bounded nesting. Form and custom-data validation also applies the domain limits.
 

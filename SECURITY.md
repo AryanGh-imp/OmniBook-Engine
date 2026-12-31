@@ -8,7 +8,7 @@ repository and must not receive database credentials.
 
 | Version | Supported |
 | --- | --- |
-| `0.1.x` | Security fixes are applied to the latest `0.1.x` release |
+| `0.2.x` | Security fixes are applied to the latest `0.2.x` release |
 | Older or unreleased versions | Not supported |
 
 This is a pre-1.0 project. There is no long-term-support branch and no compatibility guarantee
@@ -160,7 +160,10 @@ operator recovery revoke all of the account's business sessions. Migration `0002
 persistent state: access tokens issued before the upgrade cannot authenticate without a matching
 session, so existing clients must log in again. Migration `0004` also requires the business to be
 active for runtime tenant access. Migration `0005` preserves the same deferred invariants while
-validating only the rows changed by a transaction and indexed lookups.
+validating only the rows changed by a transaction and indexed lookups. Migration `0006` enables
+row-level security on the global `Users` table and grants the runtime role only `id` and
+`username`, limiting visible rows to active-tenant members for an active administrator;
+password hashes and foreign users remain inaccessible.
 
 ## Credential and secret handling
 

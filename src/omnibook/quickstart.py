@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import development_secrets
 
-DEFAULT_IMAGE = "aryangh/omnibook-engine:0.1.0"
+DEFAULT_IMAGE = "aryangh/omnibook-engine:0.2.0"
 DEPLOYMENT_FILES = (
     ("deploy/postgres/start.sh", 0o755),
     ("deploy/postgres/pg_hba.conf", 0o644),

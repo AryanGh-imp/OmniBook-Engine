@@ -11,7 +11,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.12%2B-blue" alt="Python 3.12+">
   <img src="https://img.shields.io/badge/PostgreSQL-17-blue" alt="PostgreSQL 17">
-  <img src="https://img.shields.io/badge/tests-346%20passed-brightgreen" alt="Tests 346 passed">
+  <img src="https://img.shields.io/badge/tests-370%20passed-brightgreen" alt="Tests 370 passed">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT">
 </p>
 
@@ -29,7 +29,7 @@ policies. The OmniBook UI is a separate project that talks to this backend throu
   and reuse detection; Argon2id password hashing.
 - **Configurable domain:** per-tenant modules, field policies and dynamic forms (JSON Schema
   2020-12), plus timezone- and DST-aware calendars and availability.
-- **Verified quality:** **346 tests** including real PostgreSQL integration tests (no mocks),
+- **Verified quality:** **370 tests** including real PostgreSQL integration tests (no mocks),
   plus strict Docker Compose and Nginx TLS deployment with an automated end-to-end checker.
 
 ## Quick Start
@@ -41,7 +41,7 @@ Run these four commands in an empty directory:
 
 ```sh
 mkdir omnibook-quickstart && cd omnibook-quickstart
-docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/out" aryangh/omnibook-engine:0.1.0 omnibook init-quickstart /out
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd):/out" aryangh/omnibook-engine:0.2.0 omnibook init-quickstart /out
 docker compose up -d --wait
 docker compose run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
 ```
@@ -51,7 +51,7 @@ PowerShell equivalent:
 ```powershell
 New-Item -ItemType Directory omnibook-quickstart -ErrorAction Stop | Out-Null; Set-Location omnibook-quickstart
 $out = (Get-Location).Path -replace '\\', '/'
-docker run --rm -v "${out}:/out" aryangh/omnibook-engine:0.1.0 omnibook init-quickstart /out
+docker run --rm -v "${out}:/out" aryangh/omnibook-engine:0.2.0 omnibook init-quickstart /out
 docker compose up -d --wait
 docker compose run --rm migrate omnibook create-tenant --name "Example Business" --timezone UTC --industry general --admin first_admin
 ```
